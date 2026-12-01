@@ -145,63 +145,109 @@ const githubRepository = "YOUR_ACCOUNT/gundo-mailboxes"
 
 Replace `YOUR_ACCOUNT` with your actual account or organization. Use `owner/repository` only, without a URL or `.git`. **This value is a repository name, not your token.** Never put a token in source code.
 
-Build from the directory containing `go.mod`. Choose your build machine's OS:
+**There is one executable for both roles.** `go build` compiles the whole project; `controller` or `client` is selected when you run it. The next two steps give the complete build and startup commands for each role. Run them from the source directory containing `go.mod`, after configuring `config.go`.
 
-**macOS or Linux:**
+### Step 4 — On the CONTROLLER machine: build, enter its token, and run
+
+Choose the commands for the controller machine's OS. If you already received a configured binary, skip `go mod download` and `go build`, and run `setup` from the binary's directory.
+
+#### Controller on macOS or Linux
+
+Build the executable and open the token prompt:
+
+```sh
+go mod download
+go build -o gundo .
+./gundo setup
+```
+
+When the terminal shows `GitHub token (input hidden):`, **paste the controller's fine-grained GitHub token and press Enter**. Nothing is displayed while you enter it. Use a token with Issues read/write access to the repository configured in `config.go`.
+
+After `Token saved.` appears, start the controller in that terminal:
+
+```sh
+./gundo controller
+```
+
+#### Controller on Windows (PowerShell)
+
+Build the executable and open the token prompt:
+
+```powershell
+go mod download
+go build -o gundo.exe .
+.\gundo.exe setup
+```
+
+When the terminal shows `GitHub token (input hidden):`, **paste the controller's fine-grained GitHub token and press Enter**. Nothing is displayed while you enter it. Use a token with Issues read/write access to the repository configured in `config.go`.
+
+After `Token saved.` appears, start the controller in that PowerShell window:
+
+```powershell
+.\gundo.exe controller
+```
+
+**How the controller gets its key:** `setup` stores it in this OS user's Keychain (macOS), Credential Manager (Windows), or Secret Service keyring (Linux). `controller` loads it automatically at startup. Do not use `export GITHUB_TOKEN=...` or `$env:GITHUB_TOKEN=...`; this version does not read that variable. Do not pass the token as a command-line argument.
+
+Keep the controller running. An empty agent list is expected until a client starts. This setup has configured only the controller machine; continue on the client machine below.
+
+### Step 5 — On each CLIENT machine: build or copy, enter its token, and run
+
+The client needs a binary for **its own OS and CPU**, configured for the same GitHub message repository as the controller. Either build from the configured source using the commands below, or transfer a binary built using the cross-compilation section.
+
+#### Client on macOS or Linux
+
+If building locally, run these commands in the configured source directory:
 
 ```sh
 go mod download
 go build -o gundo .
 ```
 
-**Windows PowerShell:**
+If you received a binary instead, name it `gundo`, open a terminal in its directory, and make it executable:
+
+```sh
+chmod +x ./gundo
+```
+
+Now run setup **on this client machine**:
+
+```sh
+./gundo setup
+```
+
+At `GitHub token (input hidden):`, **paste this client's token and press Enter**. It must have Issues read/write access to the same repository. After `Token saved.` appears, start the client:
+
+```sh
+./gundo client
+```
+
+#### Client on Windows (PowerShell)
+
+If building locally, run these commands in the configured source directory:
 
 ```powershell
 go mod download
 go build -o gundo.exe .
 ```
 
-A native build targets the machine's current OS and CPU. Each binary can run `setup`, `controller`, or `client`; you choose the mode when launching it. Repository configuration is compiled in, so rebuild every affected binary if you change `config.go`.
+If you received a binary instead, name it `gundo.exe` and open PowerShell in its directory. Git and Go are not needed for a transferred binary.
 
-### Step 4 — On the CONTROLLER machine: setup, then start
+Now run setup **on this client machine**:
 
-Open a terminal in the directory containing your binary. Use the row for **the controller machine's OS**:
-
-| Controller OS | First run: save its token | Then start the controller |
-|:---|:---|:---|
-| macOS | `./gundo setup` | `./gundo controller` |
-| Linux | `./gundo setup` | `./gundo controller` |
-| Windows (PowerShell) | `.\gundo.exe setup` | `.\gundo.exe controller` |
-
-1. Run the **setup** command. At the hidden prompt, paste this machine's token and press Enter.
-2. Wait for the confirmation that the token was saved in this machine's credential store.
-3. Run the **controller** command and keep it running. An empty agent list is expected until a client starts.
-
-This step configures only the controller machine. Continue with setup on the client machine next.
-
-### Step 5 — On each CLIENT machine: setup, then start
-
-Build locally using Step 3, or copy a binary built for **this client's OS and CPU** onto the authorized test machine. Use `gundo.exe` as its filename on Windows and `gundo` on macOS/Linux so the commands below match.
-
-On macOS/Linux, a copied binary may need executable permission:
-
-```sh
-chmod +x ./gundo
+```powershell
+.\gundo.exe setup
 ```
 
-Open a terminal in the binary's directory. Choose **the client machine's OS**, independently of the controller's OS:
+At `GitHub token (input hidden):`, **paste this client's token and press Enter**. It must have Issues read/write access to the same repository. After `Token saved.` appears, start the client:
 
-| Client OS | First run: save its token | Then start the client |
-|:---|:---|:---|
-| macOS | `./gundo setup` | `./gundo client` |
-| Linux | `./gundo setup` | `./gundo client` |
-| Windows (PowerShell) | `.\gundo.exe setup` | `.\gundo.exe client` |
+```powershell
+.\gundo.exe client
+```
 
-1. Run the **setup** command on this client machine. Paste its GitHub token at the hidden prompt and wait for the saved confirmation.
-2. Run the **client** command as the same OS user.
-3. Note the client ID and Issue number printed at startup. Keep the process running; Gundo is a foreground program, not an installed service.
+The client loads its token from its own OS credential store. It does not get the token from the controller or from the binary. Run setup and the client as the same OS user.
 
-The first client launch creates its dedicated GitHub Issue and local identity file. Later launches reuse that identity. Do not copy another client's state file or the controller's credential storage onto this machine.
+On the first launch, the client creates its dedicated GitHub Issue and local identity file, then prints its client ID and Issue number. Keep the process running. Later launches reuse the identity. Do not copy another client's state file or the controller's credential storage onto this machine.
 
 ### Step 6 — On the controller: verify the connection
 
@@ -289,7 +335,7 @@ go test ./...
 go vet ./...
 ```
 
-Then build using the macOS/Linux or Windows command in Step 3.
+Then build using the controller or client commands in Step 4 or Step 5.
 
 Automated transport and credential tests use mocked HTTP/storage boundaries. They do not require live tokens or create real GitHub Issues. The manual Ping workflow above checks actual credential storage and communication between machines.
 
