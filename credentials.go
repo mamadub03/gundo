@@ -13,7 +13,7 @@ import (
 )
 
 const credentialService = "gundo"
-const credentialAccount = "github:mamadub03/gundo-test-repo"
+const credentialAccount = "github:" + githubRepository
 
 // Initialized before starting either mode's goroutines; read-only afterward.
 // The token stays in process memory, never in the environment or client state.

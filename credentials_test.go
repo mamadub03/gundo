@@ -144,7 +144,7 @@ func TestValidateGitHubToken(t *testing.T) {
 				wantPath := "/user"
 				status, body := 200, `{"id":1}`
 				if calls == 2 {
-					wantPath, body = "/repos/mamadub03/gundo-test-repo/issues", `[]`
+					wantPath, body = "/repos/"+githubRepository+"/issues", `[]`
 				}
 				if req.URL.Path != wantPath {
 					t.Fatal("wrong validation order")
