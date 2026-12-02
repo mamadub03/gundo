@@ -28,7 +28,7 @@ func (body *commentTestBody) Close() error {
 	return nil
 }
 
-const commentTestURL = "https://api.github.com/repos/mamadub03/gundo-test-repo/issues/22/comments?per_page=100"
+const commentTestURL = githubRepositoryAPI + "/issues/22/comments?per_page=100"
 
 func TestListCommentsPagination(t *testing.T) {
 	for _, count := range []int{0, 1, 30, 99, 100, 101, 250, 251} {
@@ -128,7 +128,7 @@ func TestNextCommentPage(t *testing.T) {
 		{name: "next among other links", headers: []string{`<?page=3>; rel="last", <` + page2 + `>; rel="next", <?page=1>; rel="prev"`}, want: page2},
 		{name: "relative next URL", headers: []string{`<?per_page=100&page=2>; rel="next"`}, want: page2},
 		{name: "quoted comma and relation list", headers: []string{`<` + page2 + `>; title="page, two"; rel="next last"`}, want: page2},
-		{name: "comma in URL", headers: []string{`<?cursor=a,b>; rel="next"`}, want: "https://api.github.com/repos/mamadub03/gundo-test-repo/issues/22/comments?cursor=a,b"},
+		{name: "comma in URL", headers: []string{`<?cursor=a,b>; rel="next"`}, want: githubRepositoryAPI + "/issues/22/comments?cursor=a,b"},
 		{name: "empty header", headers: []string{""}, wantErr: true},
 		{name: "missing brackets", headers: []string{page2 + `; rel="next"`}, wantErr: true},
 		{name: "missing closing bracket", headers: []string{`<` + page2 + `; rel="next"`}, wantErr: true},

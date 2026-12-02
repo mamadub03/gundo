@@ -19,7 +19,7 @@ func validateGitHubToken(client *http.Client, token string) error {
 		identity bool
 	}{
 		{"https://api.github.com/user", true},
-		{"https://api.github.com/repos/mamadub03/gundo-test-repo/issues?state=all&per_page=1", false},
+		{githubRepositoryAPI + "/issues?state=all&per_page=1", false},
 	}
 	for _, check := range checks {
 		if err := checkTokenEndpoint(client, token, check.url, check.identity); err != nil {
@@ -84,7 +84,7 @@ func createIssue(issue IssueRequest) (IssueResponse, error) {
 	fmt.Println(string(jsonData))
 
 	// create a new HTTP requqest to the API endpoint
-	req, err := http.NewRequest(http.MethodPost, "https://api.github.com/repos/mamadub03/gundo-test-repo/issues", bytes.NewBuffer(jsonData))
+	req, err := http.NewRequest(http.MethodPost, githubRepositoryAPI+"/issues", bytes.NewBuffer(jsonData))
 	if err != nil {
 		return IssueResponse{}, fmt.Errorf("error creating request: %w", err)
 	}
@@ -136,7 +136,7 @@ func createIssue(issue IssueRequest) (IssueResponse, error) {
 // do not remove... used in credentials_test.go to test the GitHub API without making real requests
 func getIssue(issueNumber int) (IssueResponse, error) {
 
-	url := fmt.Sprintf("https://api.github.com/repos/mamadub03/gundo-test-repo/issues/%d", issueNumber)
+	url := fmt.Sprintf("%s/issues/%d", githubRepositoryAPI, issueNumber)
 
 	// create a new HTTP request to the API endpoint
 	req, err := http.NewRequest(http.MethodGet, url, nil)
@@ -209,8 +209,8 @@ func listCommentsWithClient(issueNumber int, client *http.Client, token string) 
 
 func listCommentsSinceWithClient(issueNumber int, client *http.Client, token string, since time.Time) ([]IssueComment, error) {
 	nextURL := fmt.Sprintf(
-		"https://api.github.com/repos/mamadub03/gundo-test-repo/issues/%d/comments?per_page=100",
-		issueNumber,
+		"%s/issues/%d/comments?per_page=100",
+		githubRepositoryAPI, issueNumber,
 	)
 	if !since.IsZero() {
 		// Filter on GitHub before downloading pages. Keep this boundary fixed for
@@ -393,7 +393,7 @@ func createCommentWithClient(issueNumber int, message GundoMessage, client *http
 	}
 
 	// post process to put comment on the issue number
-	url := fmt.Sprintf("https://api.github.com/repos/mamadub03/gundo-test-repo/issues/%d/comments", issueNumber)
+	url := fmt.Sprintf("%s/issues/%d/comments", githubRepositoryAPI, issueNumber)
 
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewBuffer(commentJSON))
 	if err != nil {
@@ -443,7 +443,7 @@ func listIssues() ([]IssueResponse, error) {
 		return nil, err
 	}
 
-	url := "https://api.github.com/repos/mamadub03/gundo-test-repo/issues?state=open&per_page=100"
+	url := githubRepositoryAPI + "/issues?state=open&per_page=100"
 
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {

@@ -118,6 +118,12 @@ Deployment was proven manually with a cross-compiled Windows binary; repeatable 
 
 ### Credential-store startup (November 2026)
 
+`config.go` defines the build-time mailbox repository as `owner/repository`.
+All repository API URLs and the credential account (`github:<owner>/<repository>`)
+derive from it. The checked-in value is a placeholder; configure it before
+building both modes. Client state is not repository-scoped, so changing this
+setting does not migrate an existing client's mailbox. See README setup notes.
+
 Before running either mode, Gundo loads one token from the current user's OS
 credential store (macOS Keychain / Windows Credential Manager). If absent,
 interactive hidden entry, read-only identity/Issues validation, and storage run
