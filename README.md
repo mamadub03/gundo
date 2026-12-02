@@ -83,7 +83,7 @@ The controller and agent exchange information asynchronously through the SaaS pl
 
 ## Getting Started
 
-NOTE: Currently we are developing an overhaul for the credential/enrollment managment system as we came to the stark realization that we had "over-engineered" our approach. You can walk through this setup process (will be a bit tedious if you're up for it) or wait until our next version release which will introduce our new enrollment system while making setup 10x easier.
+**NOTE: Currently we are developing an overhaul for the credential/enrollment managment system as we came to the stark realization that we had "over-engineered" our approach. You can walk through this setup process (will be a bit tedious if you're up for it) or wait until our next version release which will introduce our new enrollment system while making setup 10x easier.**
 
 Choose **macOS, Windows, or Linux for either role**. The controller and client can use different operating systems. Use only machines and repositories you are authorized to operate.
 
