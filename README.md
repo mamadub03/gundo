@@ -59,7 +59,7 @@ This version is a terminal-operated prototype. MCP, glasses integration, a web d
 
 </div>
 
-The diagram shows one client's dedicated Issue mailbox. Timing note: the current client polls for tasks approximately every 10 seconds; the controller polls for results approximately every **5 seconds**, rather than the 10 seconds shown in step 4 of the diagram.
+The diagram shows one client's dedicated Issue mailbox. Timing note: the current client polls for tasks approximately every 10 seconds
 
 Gundo consists of three main components:
 
