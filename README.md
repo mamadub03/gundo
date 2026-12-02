@@ -55,16 +55,11 @@ This version is a terminal-operated prototype. MCP, glasses integration, a web d
 
 <div align="center">
 
-<!-- Export your diagram from draw.io as an SVG and place it at:
-     assets/architecture/gundo-overview.svg
-
-     Then replace this placeholder with:
-     <img src="assets/architecture/gundo-overview.svg" alt="Gundo High-Level Architecture" width="850">
--->
-
-*High-level architecture diagram coming soon.*
+<img src="assets/architecture/gundo-overview.png" alt="Gundo communication flow: controller posts a task to a client-specific GitHub Issue, the client polls and posts its result, and the controller retrieves the result." width="1000">
 
 </div>
+
+The diagram shows one client's dedicated Issue mailbox. Timing note: the current client polls for tasks approximately every 10 seconds; the controller polls for results approximately every **5 seconds**, rather than the 10 seconds shown in step 4 of the diagram.
 
 Gundo consists of three main components:
 
