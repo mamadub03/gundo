@@ -3,9 +3,11 @@ package main
 import (
 	// used to manage the lifecycle of the server and handle requests
 	"context"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"log"
+	"net/http"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // based off quickstart.md from Go MCP SDK
@@ -82,7 +84,19 @@ func main() {
 	)
 
 	// Run the server over stdin/stdout, until the client disconnects.
-	if err := server.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
-		log.Fatal(err)
-	}
+	// if err := server.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
+	// 	log.Fatal(err)
+	// }
+
+	// create new HTTP handler for MCP
+	// param1 = function that returns the server instance
+	// param2 = options for the handler, in this case we want to return JSON responses
+	handler := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		return server
+	}, &mcp.StreamableHTTPOptions{JSONResponse: true})
+
+	// handle requests to the /mcp endpoint with the handler we just created
+	http.Handle("/mcp", handler)
+	log.Fatal(http.ListenAndServe("127.0.0.1:8080", nil))
+
 }
