@@ -3,8 +3,8 @@ package main
 import (
 	// used to manage the lifecycle of the server and handle requests
 	"context"
-	"log"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"log"
 	"time"
 )
 
@@ -22,8 +22,9 @@ type Output struct {
 }
 
 // given the mcp handle signature requires an input param we can define an empty struct
-//  to use as input for the GetTime function or any function that does not require input from the user.
-type EmptyInput struct {}
+//
+//	to use as input for the GetTime function or any function that does not require input from the user.
+type EmptyInput struct{}
 
 type timeOutput struct {
 	CurrentTime string `json:"current_time" jsonschema:"the current time"`
@@ -33,7 +34,7 @@ type timeOutput struct {
 // req = gives access to mcp request
 // input contains the decoded tool args recieved from request
 func SayHello(ctx context.Context, req *mcp.CallToolRequest, input Input) (
-	*mcp.CallToolResult, 
+	*mcp.CallToolResult,
 	Output,
 	error,
 ) {
@@ -43,7 +44,7 @@ func SayHello(ctx context.Context, req *mcp.CallToolRequest, input Input) (
 }
 
 func GetTime(ctx context.Context, req *mcp.CallToolRequest, input EmptyInput) (
-	*mcp.CallToolResult, 
+	*mcp.CallToolResult,
 	timeOutput,
 	error,
 ) {
@@ -53,18 +54,17 @@ func GetTime(ctx context.Context, req *mcp.CallToolRequest, input EmptyInput) (
 }
 
 func main() {
-	// Create a server with a single tool.
 	//mcp.implementaton  meant to create an instance of a struct that is used duirng init phase
 	//pointer var
 	server := mcp.NewServer(&mcp.Implementation{Name: "greeter", Version: "v1.0.0"}, nil)
-	
+
 	// add the tool to the server
 	mcp.AddTool(
 		// server instance created above
-		server, 
+		server,
 		// tool metadata
 		&mcp.Tool{
-			Name: "greet",
+			Name:        "greet",
 			Description: "say hi",
 		},
 		// function to call when the tool is invoked
@@ -75,7 +75,7 @@ func main() {
 	mcp.AddTool(
 		server,
 		&mcp.Tool{
-			Name: "get_time",
+			Name:        "get_time",
 			Description: "get the current time",
 		},
 		GetTime,
