@@ -36,10 +36,21 @@ func SayHello(ctx context.Context, req *mcp.CallToolRequest, input Input) (
 func main() {
 	// Create a server with a single tool.
 	//mcp.implementaton  meant to create an instance of a struct that is used duirng init phase
+	//pointer var
 	server := mcp.NewServer(&mcp.Implementation{Name: "greeter", Version: "v1.0.0"}, nil)
 	
 	// add the tool to the server
-	mcp.AddTool(server, &mcp.Tool{Name: "greet", Description: "say hi"}, SayHello)
+	mcp.AddTool(
+		// server instance created above
+		server, 
+		// tool metadata
+		&mcp.Tool{
+			Name: "greet",
+			Description: "say hi",
+		},
+		// function to call when the tool is invoked
+		SayHello,
+	)
 	// Run the server over stdin/stdout, until the client disconnects.
 	if err := server.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
 		log.Fatal(err)
