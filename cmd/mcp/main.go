@@ -5,6 +5,7 @@ import (
 	"context"
 	"log"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"time"
 )
 
 // based off quickstart.md from Go MCP SDK
@@ -20,6 +21,14 @@ type Output struct {
 	Greeting string `json:"greeting" jsonschema:"the greeting to tell to the user"`
 }
 
+// given the mcp handle signature requires an input param we can define an empty struct
+//  to use as input for the GetTime function or any function that does not require input from the user.
+type EmptyInput struct {}
+
+type timeOutput struct {
+	CurrentTime string `json:"current_time" jsonschema:"the current time"`
+}
+
 // ctx = manages request lifecycle
 // req = gives access to mcp request
 // input contains the decoded tool args recieved from request
@@ -30,6 +39,16 @@ func SayHello(ctx context.Context, req *mcp.CallToolRequest, input Input) (
 ) {
 	return nil, Output{
 		Greeting: "Whats up, " + input.Name + "!",
+	}, nil
+}
+
+func GetTime(ctx context.Context, req *mcp.CallToolRequest, input EmptyInput) (
+	*mcp.CallToolResult, 
+	timeOutput,
+	error,
+) {
+	return nil, timeOutput{
+		CurrentTime: time.Now().Format(time.RFC1123),
 	}, nil
 }
 
@@ -51,6 +70,17 @@ func main() {
 		// function to call when the tool is invoked
 		SayHello,
 	)
+
+	// time addition
+	mcp.AddTool(
+		server,
+		&mcp.Tool{
+			Name: "get_time",
+			Description: "get the current time",
+		},
+		GetTime,
+	)
+
 	// Run the server over stdin/stdout, until the client disconnects.
 	if err := server.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
 		log.Fatal(err)
