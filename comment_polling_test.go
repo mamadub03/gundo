@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gundo/internal/github"
 )
 
 type commentRead struct {
@@ -22,7 +24,7 @@ type commentRead struct {
 // supply since, follow Link, decode JSON, and filter overlapping IDs itself.
 type commentAPI struct {
 	t        *testing.T
-	comments map[int][]IssueComment
+	comments map[int][]github.IssueComment
 	reads    []commentRead
 	failPage int
 	onRead   func(commentRead)
@@ -36,7 +38,7 @@ func commentResponse(status int, data string) *http.Response {
 	}
 }
 
-func (api *commentAPI) list(issue int, since time.Time) ([]IssueComment, error) {
+func (api *commentAPI) list(issue int, since time.Time) ([]github.IssueComment, error) {
 	client := &http.Client{Transport: commentTestTransport(func(req *http.Request) (*http.Response, error) {
 		if req.Method != http.MethodGet || req.URL.Host != "api.github.com" || path.Base(req.URL.Path) != "comments" {
 			api.t.Fatalf("unexpected mocked request: %s %s", req.Method, req.URL)
@@ -69,7 +71,7 @@ func (api *commentAPI) list(issue int, since time.Time) ([]IssueComment, error) 
 		if read.page == api.failPage {
 			return commentResponse(503, `{"message":"simulated page failure"}`), nil
 		}
-		filtered := make([]IssueComment, 0)
+		filtered := make([]github.IssueComment, 0)
 		for _, comment := range api.comments[issue] {
 			if read.since.IsZero() || comment.CreatedAt.After(read.since) {
 				filtered = append(filtered, comment)
@@ -90,7 +92,7 @@ func (api *commentAPI) list(issue int, since time.Time) ([]IssueComment, error) 
 		}
 		return response, nil
 	})}
-	return listCommentsSinceWithClient(issue, client, "dummy-test-token", since)
+	return github.ListCommentsSinceWithClient(issue, client, "dummy-test-token", since)
 }
 
 func pollingTestTime() time.Time {
@@ -99,14 +101,14 @@ func pollingTestTime() time.Time {
 
 func TestCommentCheckpointOverlapAndSameTimestamp(t *testing.T) {
 	stamp := pollingTestTime()
-	checkpoint := commentCheckpoint{LastSeenCommentID: 100, CreatedAt: stamp}
-	api := &commentAPI{t: t, comments: map[int][]IssueComment{22: {
+	checkpoint := github.CommentCheckpoint{LastSeenCommentID: 100, CreatedAt: stamp}
+	api := &commentAPI{t: t, comments: map[int][]github.IssueComment{22: {
 		{ID: 99, CreatedAt: stamp.Add(-time.Second)},
 		{ID: 100, CreatedAt: stamp},
 		{ID: 101, CreatedAt: stamp}, // A later ID can share the bookmarked second.
 		{ID: 102, CreatedAt: stamp.Add(time.Second)},
 	}}}
-	got, err := checkpoint.poll(22, api.list)
+	got, err := checkpoint.Poll(22, api.list)
 	if err != nil || len(got) != 2 || got[0].ID != 101 || got[1].ID != 102 {
 		t.Fatalf("new comments = %+v, error = %v", got, err)
 	}
@@ -114,30 +116,30 @@ func TestCommentCheckpointOverlapAndSameTimestamp(t *testing.T) {
 		t.Fatalf("wrong boundary or bookmark: %+v, %+v", api.reads, checkpoint)
 	}
 	before := checkpoint
-	got, err = checkpoint.poll(22, api.list)
+	got, err = checkpoint.Poll(22, api.list)
 	if err != nil || len(got) != 0 || checkpoint != before || len(api.reads) != 2 {
 		t.Fatalf("unchanged poll moved bookmark or returned overlap: %+v, %v", got, err)
 	}
 	// Even if an already-seen comment is returned with a changed body, skip its
 	// ID. It must not change our creation-time bookmark or cause task execution.
-	got, err = checkpoint.accept([]IssueComment{{ID: 100, Body: "changed"}})
+	got, err = checkpoint.Accept([]github.IssueComment{{ID: 100, Body: "changed"}})
 	if err != nil || len(got) != 0 || checkpoint != before {
 		t.Fatal("an old ID changed progress")
 	}
 }
 
 func TestCommentCheckpointEmptyMailboxAndMissingTimestamp(t *testing.T) {
-	var checkpoint commentCheckpoint
-	api := &commentAPI{t: t, comments: make(map[int][]IssueComment)}
-	if got, err := checkpoint.poll(22, api.list); err != nil || len(got) != 0 || !checkpoint.since().IsZero() {
+	var checkpoint github.CommentCheckpoint
+	api := &commentAPI{t: t, comments: make(map[int][]github.IssueComment)}
+	if got, err := checkpoint.Poll(22, api.list); err != nil || len(got) != 0 || !checkpoint.CreatedAt.IsZero() {
 		t.Fatalf("empty mailbox: %+v, %v", got, err)
 	}
-	api.comments[22] = []IssueComment{{ID: 1, CreatedAt: pollingTestTime()}}
-	if got, err := checkpoint.poll(22, api.list); err != nil || len(got) != 1 || checkpoint.LastSeenCommentID != 1 {
+	api.comments[22] = []github.IssueComment{{ID: 1, CreatedAt: pollingTestTime()}}
+	if got, err := checkpoint.Poll(22, api.list); err != nil || len(got) != 1 || checkpoint.LastSeenCommentID != 1 {
 		t.Fatalf("first comment: %+v, %v", got, err)
 	}
 	before := checkpoint
-	got, err := checkpoint.accept([]IssueComment{
+	got, err := checkpoint.Accept([]github.IssueComment{
 		{ID: 2, CreatedAt: pollingTestTime().Add(time.Second)},
 		{ID: 3},
 	})
@@ -150,20 +152,20 @@ func TestIncrementalPaginationAndRecovery(t *testing.T) {
 	for _, count := range []int{100, 101, 250, 1000} {
 		t.Run(fmt.Sprintf("%d_new_comments", count), func(t *testing.T) {
 			stamp := pollingTestTime()
-			checkpoint := commentCheckpoint{LastSeenCommentID: 10, CreatedAt: stamp}
-			api := &commentAPI{t: t, comments: map[int][]IssueComment{22: {{ID: 10, CreatedAt: stamp}}}}
+			checkpoint := github.CommentCheckpoint{LastSeenCommentID: 10, CreatedAt: stamp}
+			api := &commentAPI{t: t, comments: map[int][]github.IssueComment{22: {{ID: 10, CreatedAt: stamp}}}}
 			for i := 1; i <= count; i++ {
-				api.comments[22] = append(api.comments[22], IssueComment{ID: int64(10 + i), CreatedAt: stamp.Add(time.Duration(i) * time.Second)})
+				api.comments[22] = append(api.comments[22], github.IssueComment{ID: int64(10 + i), CreatedAt: stamp.Add(time.Duration(i) * time.Second)})
 			}
 			// A failed later page must not consume even the successful first page.
 			before := checkpoint
 			api.failPage = 2
-			if got, err := checkpoint.poll(22, api.list); err == nil || got != nil || checkpoint != before {
+			if got, err := checkpoint.Poll(22, api.list); err == nil || got != nil || checkpoint != before {
 				t.Fatal("partial read advanced the checkpoint")
 			}
 			api.failPage = 0
 			api.reads = nil
-			got, err := checkpoint.poll(22, api.list)
+			got, err := checkpoint.Poll(22, api.list)
 			if err != nil || len(got) != count || checkpoint.LastSeenCommentID != int64(10+count) {
 				t.Fatalf("recovery returned %d new comments: %v", len(got), err)
 			}
@@ -187,55 +189,55 @@ func TestIncrementalPaginationAndRecovery(t *testing.T) {
 
 func TestIncrementalPollingRequestSavings(t *testing.T) {
 	stamp := pollingTestTime()
-	api := &commentAPI{t: t, comments: make(map[int][]IssueComment)}
+	api := &commentAPI{t: t, comments: make(map[int][]github.IssueComment)}
 	for i := 1; i <= 1000; i++ {
-		api.comments[22] = append(api.comments[22], IssueComment{ID: int64(i), CreatedAt: stamp.Add(time.Duration(i) * time.Second)})
+		api.comments[22] = append(api.comments[22], github.IssueComment{ID: int64(i), CreatedAt: stamp.Add(time.Duration(i) * time.Second)})
 	}
-	var checkpoint commentCheckpoint
+	var checkpoint github.CommentCheckpoint
 	// Bootstrap reads the existing history once, as the client does on startup.
-	if _, err := checkpoint.poll(22, api.list); err != nil || len(api.reads) != 10 {
+	if _, err := checkpoint.Poll(22, api.list); err != nil || len(api.reads) != 10 {
 		t.Fatalf("baseline requests = %d, error = %v", len(api.reads), err)
 	}
-	api.comments[22] = append(api.comments[22], IssueComment{ID: 1001, CreatedAt: stamp.Add(1001 * time.Second)})
+	api.comments[22] = append(api.comments[22], github.IssueComment{ID: 1001, CreatedAt: stamp.Add(1001 * time.Second)})
 	api.reads = nil
-	if got, err := checkpoint.poll(22, api.list); err != nil || len(got) != 1 || len(api.reads) != 1 {
+	if got, err := checkpoint.Poll(22, api.list); err != nil || len(got) != 1 || len(api.reads) != 1 {
 		t.Fatalf("incremental read: %d new comments, %d requests, %v", len(got), len(api.reads), err)
 	}
 	api.reads = nil
-	if got, err := checkpoint.poll(22, api.list); err != nil || len(got) != 0 || len(api.reads) != 1 {
+	if got, err := checkpoint.Poll(22, api.list); err != nil || len(got) != 0 || len(api.reads) != 1 {
 		t.Fatalf("quiet read: %d new comments, %d requests, %v", len(got), len(api.reads), err)
 	}
 }
 
 func TestCommentsArrivingDuringPagination(t *testing.T) {
 	stamp := pollingTestTime()
-	checkpoint := commentCheckpoint{LastSeenCommentID: 1, CreatedAt: stamp}
-	api := &commentAPI{t: t, comments: make(map[int][]IssueComment)}
+	checkpoint := github.CommentCheckpoint{LastSeenCommentID: 1, CreatedAt: stamp}
+	api := &commentAPI{t: t, comments: make(map[int][]github.IssueComment)}
 	for i := 1; i <= 101; i++ {
-		api.comments[22] = append(api.comments[22], IssueComment{ID: int64(i), CreatedAt: stamp.Add(time.Duration(i-1) * time.Second)})
+		api.comments[22] = append(api.comments[22], github.IssueComment{ID: int64(i), CreatedAt: stamp.Add(time.Duration(i-1) * time.Second)})
 	}
 	api.onRead = func(read commentRead) {
 		if read.page == 2 {
-			api.comments[22] = append(api.comments[22], IssueComment{ID: 102, CreatedAt: stamp.Add(101 * time.Second)})
+			api.comments[22] = append(api.comments[22], github.IssueComment{ID: 102, CreatedAt: stamp.Add(101 * time.Second)})
 		}
 	}
-	got, err := checkpoint.poll(22, api.list)
+	got, err := checkpoint.Poll(22, api.list)
 	if err != nil || len(got) != 101 || checkpoint.LastSeenCommentID != 102 {
 		t.Fatalf("arrival during pagination was lost: %d comments, %v", len(got), err)
 	}
 	api.onRead = nil
-	api.comments[22] = append(api.comments[22], IssueComment{ID: 103, CreatedAt: stamp.Add(101 * time.Second)})
-	got, err = checkpoint.poll(22, api.list)
+	api.comments[22] = append(api.comments[22], github.IssueComment{ID: 103, CreatedAt: stamp.Add(101 * time.Second)})
+	got, err = checkpoint.Poll(22, api.list)
 	if err != nil || len(got) != 1 || got[0].ID != 103 {
 		t.Fatalf("arrival after pagination in the same second was lost: %+v, %v", got, err)
 	}
 }
 
 func TestCheckpointFailureKeepsProgress(t *testing.T) {
-	checkpoint := commentCheckpoint{LastSeenCommentID: 5, CreatedAt: pollingTestTime()}
+	checkpoint := github.CommentCheckpoint{LastSeenCommentID: 5, CreatedAt: pollingTestTime()}
 	before := checkpoint
-	got, err := checkpoint.poll(22, func(int, time.Time) ([]IssueComment, error) {
-		return []IssueComment{{ID: 6, CreatedAt: pollingTestTime()}}, fmt.Errorf("failed read")
+	got, err := checkpoint.Poll(22, func(int, time.Time) ([]github.IssueComment, error) {
+		return []github.IssueComment{{ID: 6, CreatedAt: pollingTestTime()}}, fmt.Errorf("failed read")
 	})
 	if err == nil || got != nil || !reflect.DeepEqual(checkpoint, before) {
 		t.Fatal("a failed fetch must not consume partial results")

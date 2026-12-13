@@ -3,26 +3,29 @@ package main
 import (
 	"testing"
 	"time"
+
+	"gundo/internal/github"
+	"gundo/internal/protocol"
 )
 
 func TestPollTasksOnceUsesBookmarkAndFiltersMessages(t *testing.T) {
 	stamp := pollingTestTime()
 	client := newClient("client-1")
-	var checkpoint commentCheckpoint
+	var checkpoint github.CommentCheckpoint
 	// The startup read establishes progress but deliberately does not run tasks.
-	history := []IssueComment{{ID: 100, CreatedAt: stamp, Body: `{"type":"task","task_id":"old","target_client_id":"client-1","action":"ping"}`}}
-	if _, err := checkpoint.accept(history); err != nil {
+	history := []github.IssueComment{{ID: 100, CreatedAt: stamp, Body: `{"type":"task","task_id":"old","target_client_id":"client-1","action":"ping"}`}}
+	if _, err := checkpoint.Accept(history); err != nil {
 		t.Fatal(err)
 	}
-	api := &commentAPI{t: t, comments: map[int][]IssueComment{22: append(history,
-		IssueComment{ID: 101, CreatedAt: stamp, Body: `{"type":"heartbeat","client_id":"client-1"}`},
-		IssueComment{ID: 102, CreatedAt: stamp, Body: `{"type":"result","task_id":"another-task"}`},
-		IssueComment{ID: 103, CreatedAt: stamp, Body: `{"type":"task","task_id":"other-target","target_client_id":"client-2","action":"ping"}`},
-		IssueComment{ID: 104, CreatedAt: stamp, Body: "not JSON"},
-		IssueComment{ID: 105, CreatedAt: stamp, Body: `{"type":"task","task_id":"new-task","target_client_id":"client-1","action":"ping"}`},
+	api := &commentAPI{t: t, comments: map[int][]github.IssueComment{22: append(history,
+		github.IssueComment{ID: 101, CreatedAt: stamp, Body: `{"type":"heartbeat","client_id":"client-1"}`},
+		github.IssueComment{ID: 102, CreatedAt: stamp, Body: `{"type":"result","task_id":"another-task"}`},
+		github.IssueComment{ID: 103, CreatedAt: stamp, Body: `{"type":"task","task_id":"other-target","target_client_id":"client-2","action":"ping"}`},
+		github.IssueComment{ID: 104, CreatedAt: stamp, Body: "not JSON"},
+		github.IssueComment{ID: 105, CreatedAt: stamp, Body: `{"type":"task","task_id":"new-task","target_client_id":"client-1","action":"ping"}`},
 	)}}
-	var posted []GundoMessage
-	post := func(issue int, message GundoMessage) error {
+	var posted []protocol.GundoMessage
+	post := func(issue int, message protocol.GundoMessage) error {
 		if issue != 22 {
 			t.Fatalf("posted to the wrong mailbox: %d", issue)
 		}
@@ -42,7 +45,7 @@ func TestPollTasksOnceUsesBookmarkAndFiltersMessages(t *testing.T) {
 		t.Fatalf("overlap reprocessed a task: %+v, %v", posted, err)
 	}
 	// Even a batch containing only non-tasks must advance the bookmark.
-	api.comments[22] = append(api.comments[22], IssueComment{ID: 106, CreatedAt: stamp.Add(time.Second), Body: `{"type":"result"}`})
+	api.comments[22] = append(api.comments[22], github.IssueComment{ID: 106, CreatedAt: stamp.Add(time.Second), Body: `{"type":"result"}`})
 	if err := client.pollTasksOnce(22, &checkpoint, api.list, post); err != nil || checkpoint.LastSeenCommentID != 106 || len(posted) != 1 {
 		t.Fatalf("non-task progress failed: %+v, %v", checkpoint, err)
 	}
@@ -50,14 +53,14 @@ func TestPollTasksOnceUsesBookmarkAndFiltersMessages(t *testing.T) {
 
 func TestPollTasksOnceDoesNotExecutePartialBatch(t *testing.T) {
 	stamp := pollingTestTime()
-	checkpoint := commentCheckpoint{LastSeenCommentID: 1, CreatedAt: stamp}
+	checkpoint := github.CommentCheckpoint{LastSeenCommentID: 1, CreatedAt: stamp}
 	before := checkpoint
-	api := &commentAPI{t: t, failPage: 2, comments: make(map[int][]IssueComment)}
+	api := &commentAPI{t: t, failPage: 2, comments: make(map[int][]github.IssueComment)}
 	for i := 2; i <= 102; i++ {
-		api.comments[22] = append(api.comments[22], IssueComment{ID: int64(i), CreatedAt: stamp, Body: `{"type":"task","task_id":"task","target_client_id":"client-1","action":"ping"}`})
+		api.comments[22] = append(api.comments[22], github.IssueComment{ID: int64(i), CreatedAt: stamp, Body: `{"type":"task","task_id":"task","target_client_id":"client-1","action":"ping"}`})
 	}
 	posted := 0
-	err := newClient("client-1").pollTasksOnce(22, &checkpoint, api.list, func(int, GundoMessage) error {
+	err := newClient("client-1").pollTasksOnce(22, &checkpoint, api.list, func(int, protocol.GundoMessage) error {
 		posted++
 		return nil
 	})

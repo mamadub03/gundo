@@ -17,8 +17,8 @@ func simulatedAgents() []AgentSummary {
 	}
 }
 
-// Future connection point for Gundo's discovery, submission and result waiting.
-// This scaffold returns fixtures immediately; it has no task queue or execution.
+// Offline counterpart to liveBackend.RunAction in backend.go. This function
+// returns fixtures immediately; it has no task queue or execution.
 func simulateAction(ctx context.Context, input RunActionInput) (RunActionOutput, error) {
 	// Stop if the request has already been cancelled or its deadline expired.
 	if err := ctx.Err(); err != nil {

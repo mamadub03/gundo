@@ -1,5 +1,31 @@
 # Gundo — Architecture Decisions
 
+## D14 — Explicit temporary embedded-token lab builds
+
+At the user's explicit request, `scripts/build_lab.py` may embed a local
+`.env` token using a temporary Go source overlay. This is an opt-in exception
+to the normal credential-store design: no credential-store access is needed
+by these builds. Normal builds continue using D12/D13. Real tokens remain
+outside tracked files and command arguments, but are recoverable from lab
+executables and build caches. The ignored `build/lab/` directory separates
+these outputs; changing the token requires rebuilding and restarting.
+
+## D13 — Local MCP alongside the terminal, sharing existing operations
+
+**Decision:** Keep `cmd/mcp` as an independent executable in this module, using
+`internal/controller`, `internal/github` and `internal/protocol` alongside the
+terminal/client application. Preserve the existing wire models, client state
+and execution behavior. MCP targets mailboxes and resolves ClientID internally.
+Simulation remains default; live use requires `-backend=live` and an existing
+OS-stored credential. No credential prompt is allowed on MCP stdin.
+
+**Scope:** The user explicitly authorized access to the existing diagnostic,
+custom-command and shutdown paths through MCP; this supersedes the initial
+four-action-only scope of D7 for this integration. No execution capability is
+added to the client. Wait cancellation/timeouts and reliability changes are
+separate work, not part of the package extraction. Both terminal and MCP use the
+same task submission/checkpoint/result-wait sequence.
+
 > This file records decisions we actually discussed and the rationale behind them. It is not a feature wish list. Verify exact implementation against the current code before making changes.
 
 ## D1 — One GitHub Issue per client (adopted)

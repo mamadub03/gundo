@@ -12,6 +12,9 @@ import (
 	"time"
 	"unicode"
 
+	"gundo/internal/controller"
+	"gundo/internal/protocol"
+
 	"github.com/manifoldco/promptui"
 	"golang.org/x/term"
 )
@@ -148,8 +151,8 @@ func heartbeatAge(stamp, now time.Time) string {
 	}
 	return fmt.Sprintf("%dd ago", int(age.Hours()/24))
 }
-func visibleAgents(clients []ManagedClient, showOffline bool) []ManagedClient {
-	var visible []ManagedClient
+func visibleAgents(clients []controller.ManagedClient, showOffline bool) []controller.ManagedClient {
+	var visible []controller.ManagedClient
 	for _, client := range clients {
 		if showOffline || client.Online {
 			visible = append(visible, client)
@@ -163,7 +166,7 @@ func visibleAgents(clients []ManagedClient, showOffline bool) []ManagedClient {
 	})
 	return visible
 }
-func (c *operatorConsole) agentLabels(clients []ManagedClient) []string {
+func (c *operatorConsole) agentLabels(clients []controller.ManagedClient) []string {
 	labels := make([]string, len(clients))
 	for i, client := range clients {
 		status := "○ Offline"
@@ -175,12 +178,12 @@ func (c *operatorConsole) agentLabels(clients []ManagedClient) []string {
 	}
 	return labels
 }
-func (c *operatorConsole) agentHeading(client ManagedClient) {
+func (c *operatorConsole) agentHeading(client controller.ManagedClient) {
 	fmt.Fprintf(c.out, "\n  %s\n", c.style("1;36", "AGENT · Issue #"+strconv.Itoa(client.IssueNumber)))
 	fmt.Fprintf(c.out, "  ClientID  %s\n", consoleLabel(client.ClientID))
 	fmt.Fprintf(c.out, "  %s · Last heartbeat: %s\n", c.style("32", "Online"), heartbeatAge(client.LastSeen, time.Now()))
 }
-func (c *operatorConsole) result(action, taskID string, result GundoMessage, elapsed time.Duration) {
+func (c *operatorConsole) result(action, taskID string, result protocol.GundoMessage, elapsed time.Duration) {
 	code := "32"
 	if result.Status != "success" {
 		code = "31"

@@ -1,4 +1,4 @@
-package main
+package protocol
 
 import (
 	"encoding/json"
@@ -14,7 +14,7 @@ func TestParseTaskMessage(t *testing.T) {
 		"timestamp":"2026-10-10T20:00:00Z"
 	}`
 
-	message, err := parseGundoMessage(body)
+	message, err := ParseGundoMessage(body)
 	if err != nil {
 		t.Fatalf("expected valid Gundo message, got error: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestParseResultMessage(t *testing.T) {
 		"timestamp":"2026-10-10T20:01:00Z"
 	}`
 
-	message, err := parseGundoMessage(body)
+	message, err := ParseGundoMessage(body)
 	if err != nil {
 		t.Fatalf("expected valid result message, got error: %v", err)
 	}
@@ -65,7 +65,7 @@ func TestParseResultMessage(t *testing.T) {
 func TestParseInvalidMessage(t *testing.T) {
 	body := `yooooooo`
 
-	_, err := parseGundoMessage(body)
+	_, err := ParseGundoMessage(body)
 
 	if err == nil {
 		t.Fatal("expected invalid JSON to return an error")
@@ -73,7 +73,7 @@ func TestParseInvalidMessage(t *testing.T) {
 }
 
 func TestCreateTaskMessage(t *testing.T) {
-	message := createTaskMessage("get_hostname")
+	message := CreateTaskMessage("get_hostname")
 
 	if message.Type != "task" {
 		t.Errorf("expected type task, got %s", message.Type)
@@ -102,8 +102,8 @@ func TestCreateTaskMessage(t *testing.T) {
 }
 
 func TestGenerateTaskIDUnique(t *testing.T) {
-	first := generateTaskID()
-	second := generateTaskID()
+	first := GenerateTaskID()
+	second := GenerateTaskID()
 
 	if first == "" || second == "" {
 		t.Fatal("expected generated task IDs to not be empty")
@@ -115,7 +115,7 @@ func TestGenerateTaskIDUnique(t *testing.T) {
 }
 
 func TestTaskMessageOmitsOutput(t *testing.T) {
-	message := createTaskMessage("get_hostname")
+	message := CreateTaskMessage("get_hostname")
 
 	data, err := json.Marshal(message)
 	if err != nil {
@@ -135,14 +135,14 @@ func TestTaskMessageOmitsOutput(t *testing.T) {
 }
 
 func TestRoundTripTaskMessage(t *testing.T) {
-	original := createTaskMessage("get_hostname")
+	original := CreateTaskMessage("get_hostname")
 
 	data, err := json.Marshal(original)
 	if err != nil {
 		t.Fatalf("error marshaling original message: %v", err)
 	}
 
-	parsed, err := parseGundoMessage(string(data))
+	parsed, err := ParseGundoMessage(string(data))
 	if err != nil {
 		t.Fatalf("error parsing marshaled message: %v", err)
 	}

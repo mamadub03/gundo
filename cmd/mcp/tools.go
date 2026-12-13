@@ -2,14 +2,15 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // RunActionInput is the JSON argument object Claude sends to run_action.
 // The json tags define the field names visible to Claude. omitempty makes
-// command optional; the simulator requires it when action is "custom".
-// Claude targets a mailbox number; the simulator resolves its client identity.
+// command optional; both backends require it when action is "custom".
+// Claude targets a mailbox number; the backend resolves its client identity.
 type RunActionInput struct {
 	MailboxNumber int    `json:"mailbox_number"`
 	Action        string `json:"action"`
@@ -34,8 +35,8 @@ type ListAgentsOutput struct {
 }
 
 // RunActionOutput identifies the target, the task, and the returned result.
-// TaskID is generated per call for correlation; this scaffold does not store it
-// or provide a separate tool for retrieving a previous task.
+// TaskID correlates the request and result. Live task/result messages remain
+// in GitHub; no separate result-retrieval tool is exposed in this increment.
 type RunActionOutput struct {
 	Simulated     bool   `json:"simulated"`
 	MailboxNumber int    `json:"mailbox_number"`
@@ -49,35 +50,56 @@ type RunActionOutput struct {
 // registerGundoTools exposes Go functions as discoverable MCP tools.
 // AddTool connects a name/description/schema to a handler. The SDK decodes the
 // incoming JSON into the handler's input struct and encodes its output struct.
-func registerGundoTools(server *mcp.Server) {
+func registerGundoTools(server *mcp.Server, backend actionBackend) {
+	listDescription := "List simulated Gundo agents, mailbox numbers and online status. Use these mailbox numbers in run_action. No live agents are contacted."
+	actionDescription := "Return a predefined simulated result for an online Gundo mailbox. Supports diagnostics, custom command fixtures, and a shutdown fixture. Never executes commands or shuts down a machine. Results are simulated, not live observations."
+	commandDescription := "For custom only: hostname, whoami, or echo hello"
+	if !backend.Simulated() {
+		listDescription = "Discover live Gundo agents through GitHub. Returns mailbox numbers, client IDs and heartbeat-based online status. Use mailbox_number in run_action. OS and hostname are not supplied by current heartbeats; query the diagnostic actions if needed."
+		actionDescription = "Submit an action to a live Gundo agent's GitHub mailbox and wait for its result. Commands execute on the selected agent, not this MCP server. Supports ping, get_hostname, get_os, get_user, custom shell commands, and shutdown. Shutdown powers off the target. Never retry a failed call automatically: its task may already have been posted."
+		commandDescription = "Required for custom only: command to execute on the selected agent using its native shell. Use get_os if the target OS is unknown."
+	}
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_agents",
-		Description: "List simulated Gundo agents, mailbox numbers and online status. Use these mailbox numbers in run_action. No live agents are contacted.",
+		Description: listDescription,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input EmptyInput) (*mcp.CallToolResult, ListAgentsOutput, error) {
 		// No arguments are needed: return the fixture list as structured output.
 		// A nil CallToolResult lets the SDK build the response from our struct.
-		return nil, ListAgentsOutput{Simulated: true, Agents: simulatedAgents()}, nil
+		output, err := backend.ListAgents(ctx)
+		return nil, output, err
 	})
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "run_action",
-		Description: "Return a predefined simulated result for an online Gundo mailbox. Supports diagnostics, custom command fixtures, and a shutdown fixture. Never executes commands or shuts down a machine. Results are simulated, not live observations.",
+		Description: actionDescription,
 		// This explicit schema tells Claude which actions and fields are valid.
 		// The SDK checks it before calling the handler. Conditional rules, such
-		// as requiring a command for "custom", are checked in simulateAction.
+		// as requiring a command for "custom", are checked by the backend.
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"mailbox_number": map[string]any{"type": "integer", "minimum": 1, "description": "Mailbox number returned by list_agents"},
 				"action":         map[string]any{"type": "string", "enum": []string{"ping", "get_hostname", "get_os", "get_user", "custom", "shutdown"}},
-				"command":        map[string]any{"type": "string", "description": "For custom only: hostname, whoami, or echo hello"},
+				"command":        map[string]any{"type": "string", "description": commandDescription},
 			},
 			"required":             []string{"mailbox_number", "action"},
 			"additionalProperties": false,
 		},
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input RunActionInput) (*mcp.CallToolResult, RunActionOutput, error) {
-		// Keep protocol handling here and action behavior in simulation.go.
+		// Keep protocol handling here; the selected backend owns action behavior.
 		// Returning an error makes the SDK report a failed tool call to Claude.
-		output, err := simulateAction(ctx, input)
+		output, err := backend.RunAction(ctx, input)
+		if err == nil && output.Status != "success" {
+			// Keep agent-reported failures visible as MCP tool failures, while
+			// retaining the structured task ID, target and output.
+			data, marshalErr := json.Marshal(output)
+			if marshalErr != nil {
+				return nil, output, marshalErr
+			}
+			return &mcp.CallToolResult{
+				IsError: true, StructuredContent: output,
+				Content: []mcp.Content{&mcp.TextContent{Text: string(data)}},
+			}, output, nil
+		}
 		return nil, output, err
 	})
 }

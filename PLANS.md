@@ -1,5 +1,15 @@
 # Gundo — Development Plan
 
+## Temporary embedded-token testing option
+
+- Explicitly authorized lab builds read `GUNDO_LAB_TOKEN` from ignored `.env`
+  through `scripts/build_lab.py`, producing ignored `build/lab/` executables.
+- Both terminal/client and live MCP initialization use the embedded token before
+  any credential-store access. Normal builds retain their existing behavior.
+- No real credential is added to tracked source or passed as a build argument.
+  Lab binaries and build caches contain the credential; replacement requires
+  rebuilding. This is a temporary testing option, not a deployment change.
+
 ## MCP simulation scaffold — December 12, 2026
 
 - Added mailbox-based `list_agents` and `run_action` tools in `cmd/mcp`.
@@ -7,7 +17,15 @@
   there is no live task submission, command execution, or credential access.
 - Stdio is the default; `-transport=http` retains the local HTTP option.
 - Existing `greet`/`get_time` tools and the terminal application remain available.
-- Live integration and extraction of shared application functions remain pending.
+- Shared functions now live in `internal/protocol`, `internal/github` and
+  `internal/controller`; terminal menus and client execution remain in place.
+- `-backend=live` opts into existing GitHub discovery, task submission and result
+  waiting, loading a saved credential without prompting on MCP stdin.
+- Mocked MCP tests cover live discovery, all existing action names, unchanged
+  custom-command forwarding, task/result correlation, offline/unknown targets,
+  POST/read failures and agent-reported errors. No real tasks were submitted.
+- Manual live Claude/agent verification remains pending. Existing indefinite
+  result waiting, in-flight cancellation and delivery reliability are unchanged.
 
 > **Living backlog, last reconstructed October 2026.** Check the repository and tests before changing statuses. This is the only project-wide development checklist; no separate v1 release checklist or per-feature harness is required.
 

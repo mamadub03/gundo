@@ -1,5 +1,31 @@
 # Gundo — Architecture
 
+## Shared packages and local MCP — December 2026
+
+The root terminal/client executable remains `package main`. Shared code now
+lives in `internal/protocol` (unchanged GundoMessage and message helpers),
+`internal/github` (GitHub models/API, credential handling and checkpoints), and
+`internal/controller` (discovery and submission/result waiting). The terminal
+keeps presentation and client execution; `cmd/mcp` is a separate local executable
+calling the same controller operations. Existing JSON fields, client state,
+polling intervals and action execution remain unchanged.
+
+MCP defaults to simulation. `-backend=live` explicitly loads an existing OS-stored
+credential without stdin prompts and registers live tool descriptions. Mailbox
+numbers are the MCP-facing target; discovery resolves the underlying ClientID.
+`run_action` constructs the existing task, submits it, seeds the result checkpoint
+from the POST metadata, then waits for the matching TaskID. Discovery state is
+owned by each controller instance, protected against concurrent MCP discovery
+calls. Each result waiter keeps its own checkpoint. No process shares memory
+with another executable. Discovery error presentation is supplied by the caller,
+keeping MCP stdout reserved for protocol messages.
+
+This extraction does not add wait timeouts, in-flight request cancellation,
+durable retries, task deduplication or new agent capabilities. MCP can select
+the existing custom/shutdown actions as explicitly authorized for this integration.
+The older four-diagnostic-only descriptions below are historical. See README
+for the build, backend flag, and offline/live checks.
+
 > **Status:** Reconstructed from project discussions through October 2026. The Mac-controller / Windows-client MVP was demonstrated; exact source details and any subsequent edits must be checked against the current repository. This is not a claim that every proposed feature has been implemented.
 
 ## 1. Goal and boundaries

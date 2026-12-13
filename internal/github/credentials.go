@@ -1,4 +1,4 @@
-package main
+package github
 
 import (
 	"errors"
@@ -13,10 +13,12 @@ import (
 )
 
 const credentialService = "gundo"
-const credentialAccount = "github:mamadub03/gundo-test-repo"
+const credentialAccount = "github:webbuilder201/gund-repo"
 
 // Initialized before starting either mode's goroutines; read-only afterward.
-// The token stays in process memory, never in the environment or client state.
+// Normal builds load from the credential store. Explicit lab builds instead
+// initialize this from embeddedGitHubToken. Neither reads a runtime environment
+// variable or writes the token into client state.
 var githubToken string
 
 func currentGitHubToken() (string, error) {
@@ -57,7 +59,11 @@ func validateEnteredToken(token string) error {
 	return validateGitHubToken(client, token)
 }
 
-func initializeGitHubToken() error {
+func InitializeGitHubToken() error {
+	if embeddedGitHubToken != "" {
+		githubToken = embeddedGitHubToken
+		return nil
+	}
 	token, err := resolveGitHubToken(loadStoredToken, promptForToken, validateEnteredToken, saveStoredToken)
 	if err != nil {
 		return err
@@ -66,7 +72,29 @@ func initializeGitHubToken() error {
 	return nil
 }
 
-func setupGitHubToken() error {
+// LoadGitHubToken loads an existing credential for noninteractive callers such
+// as MCP. It never prompts or writes to stdout; use the terminal's setup mode
+// first if the credential has not been saved. Keychain failures remain errors.
+// Explicit lab builds use their embedded token without accessing the store.
+func LoadGitHubToken() error {
+	if embeddedGitHubToken != "" {
+		githubToken = embeddedGitHubToken
+		return nil
+	}
+	token, err := resolveGitHubToken(loadStoredToken, func() (string, error) {
+		return "", fmt.Errorf("no saved GitHub credential; run gundo setup in a terminal, then restart the MCP server")
+	}, validateEnteredToken, saveStoredToken)
+	if err != nil {
+		return err
+	}
+	githubToken = token
+	return nil
+}
+
+func SetupGitHubToken() error {
+	if embeddedGitHubToken != "" {
+		return fmt.Errorf("this lab executable uses an embedded token; edit .env and rebuild to replace it")
+	}
 	_, err := enterAndSaveToken(promptForToken, validateEnteredToken, saveStoredToken)
 	if err == nil {
 		fmt.Println("Token saved. Authentication and Issues read access verified; write permission was not tested. Restart running Gundo processes to use it.")

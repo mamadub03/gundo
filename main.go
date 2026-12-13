@@ -3,130 +3,13 @@ package main
 import (
 	"fmt"
 	"os"
-	"strings"
 	"time"
 	"uuid"
+
+	"gundo/internal/controller"
+	"gundo/internal/github"
+	"gundo/internal/protocol"
 )
-
-// temp: represents the controllers known info about a client
-type ManagedClient struct {
-	ClientID    string
-	IssueNumber int
-	LastSeen    time.Time
-	Online      bool
-}
-
-// Discovery retains only a bookmark and the latest heartbeat per mailbox,
-// rather than keeping every historical comment in memory.
-type discoveryMailbox struct {
-	ClientID   string
-	Checkpoint commentCheckpoint
-	LastSeen   time.Time
-}
-
-func discoverClients(mailboxes map[int]discoveryMailbox) ([]ManagedClient, error) {
-	// process used to discover available cinets
-
-	// list all the issues representing the clients
-	issues, err := listIssues()
-	if err != nil {
-		return nil, err
-	}
-	return discoverClientsFromIssues(issues, mailboxes, listCommentsSince)
-}
-
-func discoverClientsFromIssues(issues []IssueResponse, mailboxes map[int]discoveryMailbox,
-	list func(int, time.Time) ([]IssueComment, error)) ([]ManagedClient, error) {
-	// list representing structs of clients
-	var clients []ManagedClient
-
-	// prefixes
-	const clientTitlePrefix = "Gundo Client - "
-
-	// represents the treshold to determine an agent offline
-
-	const offlineThreshold = 6 * time.Minute
-
-	for _, issue := range issues {
-
-		// Ignore Issues that do not belong to Gundo clients.
-		if !strings.HasPrefix(issue.Title, clientTitlePrefix) {
-			continue
-		}
-
-		// recieves the client ID that comes after
-		clientID := strings.TrimPrefix(
-			issue.Title,
-			clientTitlePrefix,
-		)
-		mailbox := mailboxes[issue.Number]
-		if mailbox.ClientID != clientID {
-			mailbox = discoveryMailbox{ClientID: clientID}
-		}
-
-		// creating a new managed client for the valid agent issue
-		managedClient := ManagedClient{
-			ClientID:    clientID,
-			IssueNumber: issue.Number,
-			LastSeen:    mailbox.LastSeen,
-			Online:      false,
-		}
-
-		// receive comments to find heartbeat
-		comments, err := mailbox.Checkpoint.poll(issue.Number, list)
-		if err != nil {
-			fmt.Printf(
-				"Could not read Issue #%d: %s\n",
-				issue.Number,
-				consoleLabel(err.Error()),
-			)
-
-			clients = append(clients, managedClient)
-			continue
-		}
-
-		// Search newest → oldest because we only care
-		// looking for the latest heartbeat.
-		for i := len(comments) - 1; i >= 0; i-- {
-			message, err := parseGundoMessage(comments[i].Body)
-			if err != nil {
-				continue
-			}
-
-			if message.Type != "heartbeat" {
-				continue
-			}
-
-			if message.ClientID != clientID {
-				continue
-			}
-
-			heartbeatTime, err := time.Parse(
-				time.RFC3339,
-				message.Timestamp,
-			)
-			if err != nil {
-				continue
-			}
-
-			managedClient.LastSeen = heartbeatTime
-
-			break
-		}
-
-		mailbox.LastSeen = managedClient.LastSeen
-		mailboxes[issue.Number] = mailbox
-		// No new heartbeat means keep the old observation, but recalculate its
-		// age on every refresh so an inactive client eventually becomes offline.
-		managedClient.Online = !managedClient.LastSeen.IsZero() && time.Since(managedClient.LastSeen) < offlineThreshold
-
-		// adds client to the list of clients structs
-		clients = append(clients, managedClient)
-	}
-
-	// returns the final list
-	return clients, nil
-}
 
 // setup a runclient + a runcontroller for testing purposes
 
@@ -148,12 +31,12 @@ func runClient() {
 
 		clientID := uuid.New().String()
 
-		issue := IssueRequest{
+		issue := github.IssueRequest{
 			Title: "Gundo Client - " + clientID,
 			Body:  "Gundo client mailbox",
 		}
 
-		createdIssue, err := createIssue(issue)
+		createdIssue, err := github.CreateIssue(issue)
 		if err != nil {
 			fmt.Printf("Failed to create mailbox: %v\n", err)
 			return
@@ -185,50 +68,8 @@ func runClient() {
 	client.pollTasks(state.IssueNumber)
 }
 
-// polling comments to poll comments and grab results
-// CLI version of pollComments()
-func waitForResult(issueNumber int, taskID string, checkpoint commentCheckpoint) (GundoMessage, error) {
-	return waitForResultWithPolling(issueNumber, taskID, checkpoint, listCommentsSince, time.Sleep)
-}
-
-// Inject the read and sleep operations so tests can run multiple real polling
-// iterations without network access or waiting five seconds between them.
-func waitForResultWithPolling(issueNumber int, taskID string, checkpoint commentCheckpoint,
-	list func(int, time.Time) ([]IssueComment, error), sleep func(time.Duration)) (GundoMessage, error) {
-	for {
-		// grab comments
-		comments, err := checkpoint.poll(issueNumber, list)
-		if err != nil {
-			return GundoMessage{}, err
-		}
-
-		for _, comment := range comments {
-			// parses comment into Gundo Struct to read and work with
-			message, err := parseGundoMessage(comment.Body)
-			if err != nil {
-				continue
-			}
-
-			// We only care about result messages.
-			if message.Type != "result" {
-				continue
-			}
-
-			// We only want the result belonging to
-			// the task the controller just sent.
-			if message.TaskID != taskID {
-				continue
-			}
-
-			return message, nil
-		}
-
-		sleep(5 * time.Second)
-	}
-}
-
 // The menu selects existing actions; transport and result correlation stay shared.
-func runCommandMenu(console *operatorConsole, client ManagedClient) {
+func runCommandMenu(console *operatorConsole, client controller.ManagedClient) {
 	labels := []string{"Ping", "Get hostname", "Get operating system", "Get current user", "Custom command…", "Shutdown…", "Back to agents"}
 	actions := []string{"ping", "get_hostname", "get_os", "get_user", "custom", "shutdown"}
 	// Clear only when entering the agent; retain its action/result transcript.
@@ -259,7 +100,7 @@ func runCommandMenu(console *operatorConsole, client ManagedClient) {
 				continue
 			}
 		}
-		task := createTaskMessage(action)
+		task := protocol.CreateTaskMessage(action)
 		task.TargetClientID = client.ClientID
 		task.Command = command
 		started := time.Now()
@@ -268,14 +109,9 @@ func runCommandMenu(console *operatorConsole, client ManagedClient) {
 			fmt.Fprintf(console.out, "  Command  %s\n", consoleLabel(command))
 		}
 		fmt.Fprintf(console.out, "  Task     %s\n", task.TaskID)
-		createdTask, err := createCommentWithMetadata(client.IssueNumber, task)
-		if err != nil {
-			console.failure(err)
-			continue
-		}
-		fmt.Fprintln(console.out, console.style("33", "  Task posted. Waiting for result…"))
-		result, err := waitForResult(client.IssueNumber, task.TaskID,
-			commentCheckpoint{LastSeenCommentID: createdTask.ID, CreatedAt: createdTask.CreatedAt})
+		result, err := controller.RunAction(client, task, func() {
+			fmt.Fprintln(console.out, console.style("33", "  Task posted. Waiting for result…"))
+		})
 		if err != nil {
 			console.failure(err)
 			continue
@@ -286,12 +122,15 @@ func runCommandMenu(console *operatorConsole, client ManagedClient) {
 
 func runController() {
 	console := newOperatorConsole()
-	mailboxes := make(map[int]discoveryMailbox)
+	operations := controller.New()
+	operations.ReportDiscoveryError = func(issue int, err error) {
+		fmt.Printf("Could not read Issue #%d: %s\n", issue, consoleLabel(err.Error()))
+	}
 	showOffline := true
 	for {
 		console.screen()
 		fmt.Fprintln(console.out, "\n  Discovering agents…")
-		clients, err := discoverClients(mailboxes)
+		clients, err := operations.ListAgents()
 		if err != nil {
 			console.failure(err)
 			choice, selectErr := console.selectItem("Discovery failed", []string{"Retry discovery", "Quit"})
@@ -363,7 +202,7 @@ func main() {
 	switch os.Args[1] {
 	case "client", "controller":
 		// Load once before enrollment or background work; missing credentials prompt here.
-		if err := initializeGitHubToken(); err != nil {
+		if err := github.InitializeGitHubToken(); err != nil {
 			fmt.Fprintf(os.Stderr, "Authentication setup failed: %v\n", err)
 			os.Exit(1)
 		}
@@ -374,7 +213,7 @@ func main() {
 		}
 	case "setup":
 		// Credential replacement does not load or change the client's identity file.
-		if err := setupGitHubToken(); err != nil {
+		if err := github.SetupGitHubToken(); err != nil {
 			fmt.Fprintf(os.Stderr, "Token setup failed: %v\n", err)
 			os.Exit(1)
 		}

@@ -1,4 +1,4 @@
-package main
+package github
 
 import (
 	"bytes"
@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"gundo/internal/protocol"
 )
 
 // Setup checks identity first: a public Issues endpoint alone could succeed
@@ -19,7 +21,7 @@ func validateGitHubToken(client *http.Client, token string) error {
 		identity bool
 	}{
 		{"https://api.github.com/user", true},
-		{"https://api.github.com/repos/mamadub03/gundo-test-repo/issues?state=all&per_page=1", false},
+		{"https://api.github.com/repos/webbuilder201/gund-repo/issues?state=all&per_page=1", false},
 	}
 	for _, check := range checks {
 		if err := checkTokenEndpoint(client, token, check.url, check.identity); err != nil {
@@ -73,7 +75,7 @@ func checkTokenEndpoint(client *http.Client, token, endpoint string, identity bo
 	return nil
 }
 
-func createIssue(issue IssueRequest) (IssueResponse, error) {
+func CreateIssue(issue IssueRequest) (IssueResponse, error) {
 
 	// turn the issue struct to JSON
 	jsonData, err := json.Marshal(issue)
@@ -84,7 +86,7 @@ func createIssue(issue IssueRequest) (IssueResponse, error) {
 	fmt.Println(string(jsonData))
 
 	// create a new HTTP requqest to the API endpoint
-	req, err := http.NewRequest(http.MethodPost, "https://api.github.com/repos/mamadub03/gundo-test-repo/issues", bytes.NewBuffer(jsonData))
+	req, err := http.NewRequest(http.MethodPost, "https://api.github.com/repos/webbuilder201/gund-repo/issues", bytes.NewBuffer(jsonData))
 	if err != nil {
 		return IssueResponse{}, fmt.Errorf("error creating request: %w", err)
 	}
@@ -134,9 +136,9 @@ func createIssue(issue IssueRequest) (IssueResponse, error) {
 }
 
 // do not remove... used in credentials_test.go to test the GitHub API without making real requests
-func getIssue(issueNumber int) (IssueResponse, error) {
+func GetIssue(issueNumber int) (IssueResponse, error) {
 
-	url := fmt.Sprintf("https://api.github.com/repos/mamadub03/gundo-test-repo/issues/%d", issueNumber)
+	url := fmt.Sprintf("https://api.github.com/repos/webbuilder201/gund-repo/issues/%d", issueNumber)
 
 	// create a new HTTP request to the API endpoint
 	req, err := http.NewRequest(http.MethodGet, url, nil)
@@ -188,28 +190,28 @@ func getIssue(issueNumber int) (IssueResponse, error) {
 
 }
 
-func listComments(issueNumber int) ([]IssueComment, error) {
-	return listCommentsSince(issueNumber, time.Time{})
+func ListComments(issueNumber int) ([]IssueComment, error) {
+	return ListCommentsSince(issueNumber, time.Time{})
 }
 
 // A zero boundary keeps full-history reads available for the initial baseline.
-func listCommentsSince(issueNumber int, since time.Time) ([]IssueComment, error) {
+func ListCommentsSince(issueNumber int, since time.Time) ([]IssueComment, error) {
 	token, err := currentGitHubToken()
 	if err != nil {
 		return nil, err
 	}
-	return listCommentsSinceWithClient(issueNumber, &http.Client{}, token, since)
+	return ListCommentsSinceWithClient(issueNumber, &http.Client{}, token, since)
 }
 
 // The injected client lets tests exercise real pagination with in-memory HTTP
 // responses, without reading credentials or contacting GitHub.
 func listCommentsWithClient(issueNumber int, client *http.Client, token string) ([]IssueComment, error) {
-	return listCommentsSinceWithClient(issueNumber, client, token, time.Time{})
+	return ListCommentsSinceWithClient(issueNumber, client, token, time.Time{})
 }
 
-func listCommentsSinceWithClient(issueNumber int, client *http.Client, token string, since time.Time) ([]IssueComment, error) {
+func ListCommentsSinceWithClient(issueNumber int, client *http.Client, token string, since time.Time) ([]IssueComment, error) {
 	nextURL := fmt.Sprintf(
-		"https://api.github.com/repos/mamadub03/gundo-test-repo/issues/%d/comments?per_page=100",
+		"https://api.github.com/repos/webbuilder201/gund-repo/issues/%d/comments?per_page=100",
 		issueNumber,
 	)
 	if !since.IsZero() {
@@ -356,26 +358,26 @@ func splitCommentLinks(header string) ([]string, error) {
 	return links, nil
 }
 
-func createComment(issueNumber int, message GundoMessage) error {
-	_, err := createCommentWithMetadata(issueNumber, message)
+func CreateComment(issueNumber int, message protocol.GundoMessage) error {
+	_, err := CreateCommentWithMetadata(issueNumber, message)
 	return err
 }
 
 // Retain the created task's transport bookmark before waiting for its result.
-// Heartbeat/result callers can continue using the error-only createComment API.
-func createCommentWithMetadata(issueNumber int, message GundoMessage) (IssueComment, error) {
+// Heartbeat/result callers can continue using the error-only CreateComment API.
+func CreateCommentWithMetadata(issueNumber int, message protocol.GundoMessage) (IssueComment, error) {
 	token, err := currentGitHubToken()
 	if err != nil {
 		return IssueComment{}, err
 	}
-	return createCommentWithClient(issueNumber, message, &http.Client{}, token)
+	return CreateCommentWithClient(issueNumber, message, &http.Client{}, token)
 }
 
-func createCommentWithClient(issueNumber int, message GundoMessage, client *http.Client, token string) (IssueComment, error) {
+func CreateCommentWithClient(issueNumber int, message protocol.GundoMessage, client *http.Client, token string) (IssueComment, error) {
 
-	// FLOW: take GundoMessage --> marshal to JSON --> create comment request struct --> marshal to JSON --> send POST request to GitHub API
+	// FLOW: take protocol.GundoMessage --> marshal to JSON --> create comment request struct --> marshal to JSON --> send POST request to GitHub API
 
-	// marshal GundoMessage to JSON
+	// marshal protocol.GundoMessage to JSON
 	jsonData, err := json.Marshal(message)
 	if err != nil {
 		return IssueComment{}, fmt.Errorf("error marshalling JSON: %w", err)
@@ -393,7 +395,7 @@ func createCommentWithClient(issueNumber int, message GundoMessage, client *http
 	}
 
 	// post process to put comment on the issue number
-	url := fmt.Sprintf("https://api.github.com/repos/mamadub03/gundo-test-repo/issues/%d/comments", issueNumber)
+	url := fmt.Sprintf("https://api.github.com/repos/webbuilder201/gund-repo/issues/%d/comments", issueNumber)
 
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewBuffer(commentJSON))
 	if err != nil {
@@ -434,7 +436,7 @@ func createCommentWithClient(issueNumber int, message GundoMessage, client *http
 	return created, nil
 }
 
-func listIssues() ([]IssueResponse, error) {
+func ListIssues() ([]IssueResponse, error) {
 
 	// grab issues that are available and represent each agent
 
@@ -443,7 +445,7 @@ func listIssues() ([]IssueResponse, error) {
 		return nil, err
 	}
 
-	url := "https://api.github.com/repos/mamadub03/gundo-test-repo/issues?state=open&per_page=100"
+	url := "https://api.github.com/repos/webbuilder201/gund-repo/issues?state=open&per_page=100"
 
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {

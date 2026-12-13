@@ -12,6 +12,7 @@ Read `docs/ARCHITECTURE.md` for the system, `docs/DECISIONS.md` for settled choi
 - Controller/client communicate indirectly through GitHub. The controller does **not** need the client's local state file.
 - Retain the existing fixed, non-destructive diagnostic action allowlist unless a reviewed scope change explicitly calls for otherwise. Do not introduce remote shell, persistence, evasion, or destructive actions as part of maintenance work.
 - Do not embed GitHub tokens in code, test fixtures, tracked configuration, logs, or `state.json`. Use OS credential storage and hidden setup input; the approved credential-store design no longer reads `GITHUB_TOKEN`.
+- User-authorized temporary exception: `scripts/build_lab.py` may embed the ignored local `.env` token in ignored `build/lab/` executables using a temporary Go overlay (D14). Never add real tokens to tracked source or print them. Normal builds retain OS credential storage.
 - Treat GitHub errors distinctly: `404` is not equivalent to `401`, `403/429`, timeout, or `5xx`. Do not turn temporary failures into mailbox recreation or duplicate operations.
 
 ## How to work in this repository

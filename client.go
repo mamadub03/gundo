@@ -9,6 +9,9 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"gundo/internal/github"
+	"gundo/internal/protocol"
 )
 
 // fixed client version rep
@@ -113,17 +116,17 @@ func handleCd(cmd string) string {
 
 Client Behaviour:
 
-1. GundoMessage Task recieved
+1. protocol.GundoMessage Task recieved
 2. client handles/executes task (client.handleTask(gundotask))
 3. inspects the task action (ping, echo, stauts, etc.)
-4. return the result as a GundoMessage onto repo
+4. return the result as a protocol.GundoMessage onto repo
 */
 
-func (c *Client) handleTask(task GundoMessage) GundoMessage {
+func (c *Client) handleTask(task protocol.GundoMessage) protocol.GundoMessage {
 
 	// Every result needs these common fields.
 	// take task from param --> drop it in to start building result return struct --> populate struct with output and return it
-	result := GundoMessage{
+	result := protocol.GundoMessage{
 		Type:      "result",
 		TaskID:    task.TaskID,
 		ClientID:  c.ID,
@@ -188,9 +191,9 @@ func (c *Client) handleTask(task GundoMessage) GundoMessage {
 
 // heartbeat to check health of client
 
-func (c *Client) createHeartbeat() GundoMessage {
+func (c *Client) createHeartbeat() protocol.GundoMessage {
 	// new gundo mesaget ype of heartbeat
-	return GundoMessage{
+	return protocol.GundoMessage{
 		Type:      "heartbeat",
 		ClientID:  c.ID,
 		Status:    "online",
@@ -203,7 +206,7 @@ func (c *Client) heartbeatLoop(issueNumber int) {
 	// Send one immediately when the client starts.
 	heartbeat := c.createHeartbeat()
 
-	if err := createComment(issueNumber, heartbeat); err != nil {
+	if err := github.CreateComment(issueNumber, heartbeat); err != nil {
 		fmt.Printf("Heartbeat failed: %v\n", err)
 	} else {
 		fmt.Println("[+] Heartbeat sent")
@@ -219,7 +222,7 @@ func (c *Client) heartbeatLoop(issueNumber int) {
 		heartbeat := c.createHeartbeat()
 
 		// if the heartbeat comment cant be made then the system is gone
-		if err := createComment(issueNumber, heartbeat); err != nil {
+		if err := github.CreateComment(issueNumber, heartbeat); err != nil {
 			fmt.Printf("Heartbeat failed: %v\n", err)
 			continue
 		}
@@ -231,15 +234,15 @@ func (c *Client) heartbeatLoop(issueNumber int) {
 func (c *Client) pollTasks(issueNumber int) {
 
 	// Get the comments that already exist when the client starts.
-	comments, err := listComments(issueNumber)
+	comments, err := github.ListComments(issueNumber)
 	if err != nil {
 		fmt.Printf("Error getting initial comments: %v\n", err)
 		return
 	}
 
 	// Keep the existing startup behavior: bookmark history without executing it.
-	var checkpoint commentCheckpoint
-	if _, err := checkpoint.accept(comments); err != nil {
+	var checkpoint github.CommentCheckpoint
+	if _, err := checkpoint.Accept(comments); err != nil {
 		fmt.Printf("Error establishing comment bookmark: %v\n", err)
 		return
 	}
@@ -250,8 +253,8 @@ func (c *Client) pollTasks(issueNumber int) {
 		if err := c.pollTasksOnce(
 			issueNumber,
 			&checkpoint,
-			listCommentsSince,
-			createComment,
+			github.ListCommentsSince,
+			github.CreateComment,
 		); err != nil {
 			fmt.Printf("Error polling comments: %v\n", err)
 		}
@@ -262,9 +265,9 @@ func (c *Client) pollTasks(issueNumber int) {
 // One iteration is separate from the timer so mocked tests can exercise the
 // actual task filtering and result posting without starting an endless loop.
 // replaced the huge loop inside of pollTasks
-func (c *Client) pollTasksOnce(issueNumber int, checkpoint *commentCheckpoint,
-	list func(int, time.Time) ([]IssueComment, error), post func(int, GundoMessage) error) error {
-	comments, err := checkpoint.poll(issueNumber, list)
+func (c *Client) pollTasksOnce(issueNumber int, checkpoint *github.CommentCheckpoint,
+	list func(int, time.Time) ([]github.IssueComment, error), post func(int, protocol.GundoMessage) error) error {
+	comments, err := checkpoint.Poll(issueNumber, list)
 	if err != nil {
 		return err
 	}
@@ -272,7 +275,7 @@ func (c *Client) pollTasksOnce(issueNumber int, checkpoint *commentCheckpoint,
 	for _, comment := range comments {
 
 		// Convert the GitHub comment body into a Gundo message.
-		message, err := parseGundoMessage(comment.Body)
+		message, err := protocol.ParseGundoMessage(comment.Body)
 		if err != nil {
 			fmt.Printf("Ignoring non-Gundo comment: %v\n", err)
 			continue

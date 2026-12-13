@@ -1,4 +1,4 @@
-package main
+package github
 
 import (
 	"errors"
@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"gundo/internal/protocol"
 
 	"github.com/zalando/go-keyring"
 )
@@ -144,7 +146,7 @@ func TestValidateGitHubToken(t *testing.T) {
 				wantPath := "/user"
 				status, body := 200, `{"id":1}`
 				if calls == 2 {
-					wantPath, body = "/repos/mamadub03/gundo-test-repo/issues", `[]`
+					wantPath, body = "/repos/webbuilder201/gund-repo/issues", `[]`
 				}
 				if req.URL.Path != wantPath {
 					t.Fatal("wrong validation order")
@@ -204,11 +206,11 @@ func TestProductionAPIsUseInitializedCredential(t *testing.T) {
 		return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
 	for _, run := range []func() error{
-		func() error { _, err := createIssue(IssueRequest{Title: "test"}); return err },
-		func() error { _, err := getIssue(22); return err },
-		func() error { _, err := listComments(22); return err },
-		func() error { return createComment(22, GundoMessage{Type: "heartbeat"}) },
-		func() error { _, err := listIssues(); return err },
+		func() error { _, err := CreateIssue(IssueRequest{Title: "test"}); return err },
+		func() error { _, err := GetIssue(22); return err },
+		func() error { _, err := ListComments(22); return err },
+		func() error { return CreateComment(22, protocol.GundoMessage{Type: "heartbeat"}) },
+		func() error { _, err := ListIssues(); return err },
 	} {
 		if err := run(); err != nil {
 			t.Fatal(err)
@@ -221,7 +223,7 @@ func TestProductionAPIsUseInitializedCredential(t *testing.T) {
 	if _, err := currentGitHubToken(); err == nil {
 		t.Fatal("environment unexpectedly used as fallback")
 	}
-	if _, err := listComments(22); err == nil {
+	if _, err := ListComments(22); err == nil {
 		t.Fatal("uninitialized API call succeeded")
 	}
 	if calls != 5 {
