@@ -3,6 +3,7 @@ package main
 import (
 	// used to manage the lifecycle of the server and handle requests
 	"context"
+	"flag"
 	"log"
 	"net/http"
 	"time"
@@ -23,9 +24,8 @@ type Output struct {
 	Greeting string `json:"greeting" jsonschema:"the greeting to tell to the user"`
 }
 
-// given the mcp handle signature requires an input param we can define an empty struct
-//
-//	to use as input for the GetTime function or any function that does not require input from the user.
+// EmptyInput represents tools that accept an empty JSON object, such as
+// get_time and list_agents. The SDK infers their input schema from this type.
 type EmptyInput struct{}
 
 type timeOutput struct {
@@ -55,48 +55,37 @@ func GetTime(ctx context.Context, req *mcp.CallToolRequest, input EmptyInput) (
 	}, nil
 }
 
+// newServer registers tools without starting a transport, so tests can connect directly.
+func newServer() *mcp.Server {
+	server := mcp.NewServer(&mcp.Implementation{Name: "gundo-simulation", Version: "v0.1.0"}, nil)
+	mcp.AddTool(server, &mcp.Tool{Name: "greet", Description: "say hi"}, SayHello)
+	mcp.AddTool(server, &mcp.Tool{Name: "get_time", Description: "get the current time"}, GetTime)
+	// Keep the original learning tools and add the Gundo tools alongside them.
+	registerGundoTools(server)
+	return server
+}
+
 func main() {
-	//mcp.implementaton  meant to create an instance of a struct that is used duirng init phase
-	//pointer var
-	server := mcp.NewServer(&mcp.Implementation{Name: "greeter", Version: "v1.0.0"}, nil)
-
-	// add the tool to the server
-	mcp.AddTool(
-		// server instance created above
-		server,
-		// tool metadata
-		&mcp.Tool{
-			Name:        "greet",
-			Description: "say hi",
-		},
-		// function to call when the tool is invoked
-		SayHello,
-	)
-
-	// time addition
-	mcp.AddTool(
-		server,
-		&mcp.Tool{
-			Name:        "get_time",
-			Description: "get the current time",
-		},
-		GetTime,
-	)
-
-	// Run the server over stdin/stdout, until the client disconnects.
-	// if err := server.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
-	// 	log.Fatal(err)
-	// }
-
-	// create new HTTP handler for MCP
-	// param1 = function that returns the server instance
-	// param2 = options for the handler, in this case we want to return JSON responses
-	handler := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
-		return server
-	}, &mcp.StreamableHTTPOptions{JSONResponse: true})
-
-	// handle requests to the /mcp endpoint with the handler we just created
-	http.Handle("/mcp", handler)
-	log.Fatal(http.ListenAndServe("127.0.0.1:8080", nil))
-
+	// Claude Desktop launches this executable itself. With no flags, it uses
+	// stdin/stdout to exchange MCP messages; no HTTP server is needed.
+	transport := flag.String("transport", "stdio", "MCP transport: stdio or http")
+	flag.Parse()
+	server := newServer()
+	switch *transport {
+	case "stdio":
+		// stdout belongs to MCP; log writes diagnostics to stderr.
+		if err := server.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
+			log.Fatal(err)
+		}
+	case "http":
+		// Optional alternative for HTTP clients: -transport=http.
+		handler := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+			return server
+		}, &mcp.StreamableHTTPOptions{JSONResponse: true})
+		mux := http.NewServeMux()
+		mux.Handle("/mcp", handler)
+		log.Fatal(http.ListenAndServe("127.0.0.1:8080", mux))
+	default:
+		log.Fatalf("unknown transport %q: use stdio or http", *transport)
+	}
 }

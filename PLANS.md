@@ -1,5 +1,14 @@
 # Gundo — Development Plan
 
+## MCP simulation scaffold — December 12, 2026
+
+- Added mailbox-based `list_agents` and `run_action` tools in `cmd/mcp`.
+- Agent data and diagnostic/custom/shutdown responses are predefined simulations;
+  there is no live task submission, command execution, or credential access.
+- Stdio is the default; `-transport=http` retains the local HTTP option.
+- Existing `greet`/`get_time` tools and the terminal application remain available.
+- Live integration and extraction of shared application functions remain pending.
+
 > **Living backlog, last reconstructed October 2026.** Check the repository and tests before changing statuses. This is the only project-wide development checklist; no separate v1 release checklist or per-feature harness is required.
 
 ## MVP — demonstrated / discussed as working
