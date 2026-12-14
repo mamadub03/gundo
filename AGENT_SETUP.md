@@ -33,18 +33,46 @@ GOOS=darwin GOARCH=arm64 go build -o gundo-agent-darwin ./agent/cmd
 ## 3. Deployment & Enrollment (Option B Workflow)
 
 ### Step 1: Drop the Temporary Setup File
-Create a temporary setup file named `gundo_setup.json` in the system temporary directory or the agent's folder:
+Create a temporary setup file named `gundo_setup.json` in the system temporary directory or the same folder as `gundo-agent.exe`:
 - **Linux / macOS:** `/tmp/gundo_setup.json`
-- **Windows:** `%TEMP%\gundo_setup.json` (or in the same directory as `gundo-agent.exe`)
+- **Windows:** `%TEMP%\gundo_setup.json` (or `./gundo_setup.json`)
 
-**File Content:**
-```json
+#### Creating the JSON File on Windows:
+
+**Method A: Using PowerShell (Fastest One-Liner)**
+Open PowerShell and run:
+```powershell
+@'
 {
-  "repo": "mamadub03/gundo",
+  "repo": "owner/repo",
   "token": "ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 }
+'@ | Set-Content -Path "$env:TEMP\gundo_setup.json" -Encoding UTF8
 ```
-*(You can use `owner/repo` or full URLs like `https://github.com/owner/repo/issues`).*
+*(Or replace `$env:TEMP\gundo_setup.json` with `.\gundo_setup.json` to create it in your current directory).*
+
+**Method B: Using Command Prompt (cmd.exe)**
+Open Command Prompt and run:
+```cmd
+(
+echo {
+echo   "repo": "owner/repo",
+echo   "token": "ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+echo }
+) > "%TEMP%\gundo_setup.json"
+```
+
+**Method C: Using Notepad**
+1. Press `Win + R`, type `notepad gundo_setup.json`, and press Enter.
+2. Click **Yes** to create the new file.
+3. Paste:
+   ```json
+   {
+     "repo": "owner/repo",
+     "token": "ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+   ```
+4. Press `Ctrl + S` to save and close Notepad. Place it in the same directory as `gundo-agent.exe` (or move it to `%TEMP%`).
 
 ### Step 2: Run the Agent
 Execute the agent binary on the target machine:

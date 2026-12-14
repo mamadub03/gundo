@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -37,7 +38,28 @@ func FindTempSetupFile() (string, error) {
 		"gundo_setup.json",
 	}
 
+	// Windows specific environment paths
+	if temp := os.Getenv("TEMP"); temp != "" {
+		candidates = append(candidates, filepath.Join(temp, "gundo_setup.json"))
+	}
+	if tmp := os.Getenv("TMP"); tmp != "" {
+		candidates = append(candidates, filepath.Join(tmp, "gundo_setup.json"))
+	}
+	if localAppData := os.Getenv("LOCALAPPDATA"); localAppData != "" {
+		candidates = append(candidates, filepath.Join(localAppData, "Temp", "gundo_setup.json"))
+	}
+
+	// Same directory as the running executable
+	if exePath, err := os.Executable(); err == nil {
+		candidates = append(candidates, filepath.Join(filepath.Dir(exePath), "gundo_setup.json"))
+	}
+
+	seen := make(map[string]bool)
 	for _, path := range candidates {
+		if path == "" || seen[path] {
+			continue
+		}
+		seen[path] = true
 		if _, err := os.Stat(path); err == nil {
 			return path, nil
 		}
@@ -46,15 +68,15 @@ func FindTempSetupFile() (string, error) {
 	return "", os.ErrNotExist
 }
 
-// ReadAndConsumeSetupFile reads the setup payload and immediately removes the temp file from disk.
+// ReadAndConsumeSetupFile reads the setup payload and immediately removes the temp file from disk upon success.
 func ReadAndConsumeSetupFile(path string) (SetupPayload, error) {
 	data, err := os.ReadFile(path)
-	// Immediately remove the setup file so credentials don't linger on disk under any circumstance
-	defer os.Remove(path)
-
 	if err != nil {
 		return SetupPayload{}, fmt.Errorf("failed to read setup file %s: %w", path, err)
 	}
+
+	// Strip UTF-8 Byte Order Mark (BOM) automatically added by Windows PowerShell
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 
 	var payload SetupPayload
 	if err := json.Unmarshal(data, &payload); err != nil {
@@ -67,6 +89,9 @@ func ReadAndConsumeSetupFile(path string) (SetupPayload, error) {
 	if payload.Repo == "" || payload.Token == "" {
 		return SetupPayload{}, fmt.Errorf("setup file must specify both 'repo' and 'token'")
 	}
+
+	// Securely remove the setup file once successfully read and verified
+	_ = os.Remove(path)
 
 	return payload, nil
 }
@@ -102,6 +127,8 @@ func LoadState() (ClientState, error) {
 	if err != nil {
 		return ClientState{}, err
 	}
+
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 
 	trimmed := strings.TrimSpace(string(data))
 	if trimmed == "" {
