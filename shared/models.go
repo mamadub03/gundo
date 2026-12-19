@@ -1,6 +1,9 @@
-package main
+package shared
 
 import "time"
+
+// Fixed client/console version representation.
+const Version = "0.1.0"
 
 // represents the data gundo sends to github when creating an issue
 // go converts into json when used
@@ -20,7 +23,7 @@ type IssueResponse struct {
 // recieves the issue comment with comment info/metadata
 type IssueComment struct {
 	// keeps track of what has been processed
-	ID   int64  `json:"id"`
+	ID int64 `json:"id"`
 	// message of comment (will contain gundo message)
 	Body string `json:"body"`
 	// Use GitHub's creation time for retrieval, not the message author's clock.
@@ -46,6 +49,9 @@ type GundoMessage struct {
 
 	Output string `json:"output,omitempty"`
 	Status string `json:"status,omitempty"`
+
+	ChunkIndex  int `json:"chunk_index,omitempty"`
+	TotalChunks int `json:"total_chunks,omitempty"`
 
 	OS            string `json:"os,omitempty"`
 	Version       string `json:"version,omitempty"`

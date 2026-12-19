@@ -147,3 +147,26 @@ unchanged. Waiting is synchronous with static text; spinners/cancellation remain
 future work. The live source also includes custom-command and shutdown menu
 paths, unlike the older four-diagnostic description above; this console change
 preserves those existing paths rather than adding execution capabilities.
+
+
+### Package split, durable client checkpoint, and shutdown signaling (December 2026)
+
+The Go code is organized into `shared/` (GitHub transport, models, messages,
+comment checkpoints, credentials, config), `agent/` (`package main`: client
+runtime, atomic `state.json` persistence, task polling, signal handling),
+`controller/` (`package main`: discovery, operator console, command menu,
+result polling), and root `main.go` (dispatcher/launcher for `client`/`agent`,
+`controller`, and `setup`).
+
+`ClientState` now persists `LastCommentID`, `LastCommentAt`, and
+`HasCheckpoint` so restarted agents resume from their saved bookmark and receive
+tasks posted while shut down. When a `"shutdown"` task runs, the agent saves the
+bookmark at that task before posting its result, cancels the heartbeat loop,
+posts a `Status: "offline"` heartbeat (4s timeout), and then triggers OS
+shutdown; OS exit/shutdown signals (`os.Interrupt`, `syscall.SIGTERM`, including
+Windows `CTRL_CLOSE_EVENT`/`CTRL_LOGOFF_EVENT`/`CTRL_SHUTDOWN_EVENT`) trigger
+the same bounded `"offline"` heartbeat. `discoverClientsFromIssues()` checks
+the latest heartbeat `Status` to mark explicit `"offline"` agents offline
+immediately while retaining the 6-minute `offlineThreshold` fallback for abrupt
+disconnects, and `runCommandMenu()` returns to discovery after `"shutdown"`
+succeeds.
