@@ -55,9 +55,9 @@ These reflect the **last confirmed conversation milestone**, not a fresh source-
 
 ### Task and client lifecycle
 - [ ] Give `waitForResult()` a timeout/cancellation and clear error messages; avoid indefinite blocking.
-- [ ] Confirm task processing semantics at restart: current startup baseline may skip tasks sent while the client was offline.
+- [x] Confirm task processing semantics at restart: client persists comment checkpoints in `state.json` (saving before OS shutdown) so commands sent while offline run upon restart without replaying `shutdown`.
 - [ ] Avoid losing task results when a POST fails; evaluate idempotent TaskID processing and durable last-seen progress.
-- [ ] Make `saveState()` robust (validated/atomic writes and appropriate local permissions); consider Issue-created/state-save-failed recovery.
+- [x] Make `saveState()` robust (atomic temp-file + rename writes with `0600` local permissions); Issue-created/state-save-failed recovery remains future work.
 - [ ] **Later:** handle a genuinely deleted/invalid mailbox: keep ClientID, replace IssueNumber only after confirmed missing-Issue detection, and persist updated state. Never recreate on temporary GitHub failures.
 - [ ] Handle stale/offline clients and old Issues cleanly; improve refresh/status UX.
 

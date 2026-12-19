@@ -1,7 +1,8 @@
-package main
+package shared
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"mime"
@@ -73,7 +74,7 @@ func checkTokenEndpoint(client *http.Client, token, endpoint string, identity bo
 	return nil
 }
 
-func createIssue(issue IssueRequest) (IssueResponse, error) {
+func CreateIssue(issue IssueRequest) (IssueResponse, error) {
 
 	// turn the issue struct to JSON
 	jsonData, err := json.Marshal(issue)
@@ -102,7 +103,7 @@ func createIssue(issue IssueRequest) (IssueResponse, error) {
 	req.Header.Set("Authorization", "Bearer "+token)
 
 	// setting up the client to send the request and get the response
-	client := &http.Client{}
+	client := &http.Client{Timeout: 20 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return IssueResponse{}, fmt.Errorf("error sending request: %w", err)
@@ -155,7 +156,7 @@ func getIssue(issueNumber int) (IssueResponse, error) {
 	req.Header.Set("Authorization", "Bearer "+token)
 
 	// setting up the client to send the request and get the response
-	client := &http.Client{}
+	client := &http.Client{Timeout: 20 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return IssueResponse{}, fmt.Errorf("error sending request: %w", err)
@@ -188,26 +189,26 @@ func getIssue(issueNumber int) (IssueResponse, error) {
 
 }
 
-func listComments(issueNumber int) ([]IssueComment, error) {
-	return listCommentsSince(issueNumber, time.Time{})
+func ListComments(issueNumber int) ([]IssueComment, error) {
+	return ListCommentsSince(issueNumber, time.Time{})
 }
 
 // A zero boundary keeps full-history reads available for the initial baseline.
-func listCommentsSince(issueNumber int, since time.Time) ([]IssueComment, error) {
+func ListCommentsSince(issueNumber int, since time.Time) ([]IssueComment, error) {
 	token, err := currentGitHubToken()
 	if err != nil {
 		return nil, err
 	}
-	return listCommentsSinceWithClient(issueNumber, &http.Client{}, token, since)
+	return ListCommentsSinceWithClient(issueNumber, &http.Client{Timeout: 20 * time.Second}, token, since)
 }
 
 // The injected client lets tests exercise real pagination with in-memory HTTP
 // responses, without reading credentials or contacting GitHub.
 func listCommentsWithClient(issueNumber int, client *http.Client, token string) ([]IssueComment, error) {
-	return listCommentsSinceWithClient(issueNumber, client, token, time.Time{})
+	return ListCommentsSinceWithClient(issueNumber, client, token, time.Time{})
 }
 
-func listCommentsSinceWithClient(issueNumber int, client *http.Client, token string, since time.Time) ([]IssueComment, error) {
+func ListCommentsSinceWithClient(issueNumber int, client *http.Client, token string, since time.Time) ([]IssueComment, error) {
 	nextURL := fmt.Sprintf(
 		"%s/issues/%d/comments?per_page=100",
 		githubRepositoryAPI, issueNumber,
@@ -356,22 +357,36 @@ func splitCommentLinks(header string) ([]string, error) {
 	return links, nil
 }
 
-func createComment(issueNumber int, message GundoMessage) error {
-	_, err := createCommentWithMetadata(issueNumber, message)
+func CreateComment(issueNumber int, message GundoMessage) error {
+	_, err := CreateCommentWithMetadata(issueNumber, message)
+	return err
+}
+
+// CreateCommentWithContext sends a comment with context cancellation and a bounded timeout.
+func CreateCommentWithContext(ctx context.Context, issueNumber int, message GundoMessage, timeout time.Duration) error {
+	token, err := currentGitHubToken()
+	if err != nil {
+		return err
+	}
+	_, err = createCommentWithContextAndClient(ctx, issueNumber, message, &http.Client{Timeout: timeout}, token)
 	return err
 }
 
 // Retain the created task's transport bookmark before waiting for its result.
-// Heartbeat/result callers can continue using the error-only createComment API.
-func createCommentWithMetadata(issueNumber int, message GundoMessage) (IssueComment, error) {
+// Heartbeat/result callers can continue using the error-only CreateComment API.
+func CreateCommentWithMetadata(issueNumber int, message GundoMessage) (IssueComment, error) {
 	token, err := currentGitHubToken()
 	if err != nil {
 		return IssueComment{}, err
 	}
-	return createCommentWithClient(issueNumber, message, &http.Client{}, token)
+	return CreateCommentWithClient(issueNumber, message, &http.Client{Timeout: 20 * time.Second}, token)
 }
 
-func createCommentWithClient(issueNumber int, message GundoMessage, client *http.Client, token string) (IssueComment, error) {
+func CreateCommentWithClient(issueNumber int, message GundoMessage, client *http.Client, token string) (IssueComment, error) {
+	return createCommentWithContextAndClient(context.Background(), issueNumber, message, client, token)
+}
+
+func createCommentWithContextAndClient(ctx context.Context, issueNumber int, message GundoMessage, client *http.Client, token string) (IssueComment, error) {
 
 	// FLOW: take GundoMessage --> marshal to JSON --> create comment request struct --> marshal to JSON --> send POST request to GitHub API
 
@@ -395,7 +410,7 @@ func createCommentWithClient(issueNumber int, message GundoMessage, client *http
 	// post process to put comment on the issue number
 	url := fmt.Sprintf("%s/issues/%d/comments", githubRepositoryAPI, issueNumber)
 
-	req, err := http.NewRequest(http.MethodPost, url, bytes.NewBuffer(commentJSON))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewBuffer(commentJSON))
 	if err != nil {
 		return IssueComment{}, fmt.Errorf("error creating request: %w", err)
 	}
@@ -434,7 +449,7 @@ func createCommentWithClient(issueNumber int, message GundoMessage, client *http
 	return created, nil
 }
 
-func listIssues() ([]IssueResponse, error) {
+func ListIssues() ([]IssueResponse, error) {
 
 	// grab issues that are available and represent each agent
 
@@ -455,7 +470,7 @@ func listIssues() ([]IssueResponse, error) {
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	req.Header.Set("User-Agent", "gundo")
 
-	client := &http.Client{}
+	client := &http.Client{Timeout: 20 * time.Second}
 
 	resp, err := client.Do(req)
 	if err != nil {
