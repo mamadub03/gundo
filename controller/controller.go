@@ -1,4 +1,5 @@
-package main
+// Package controller implements the operator role and GitHub mailbox discovery.
+package controller
 
 import (
 	"fmt"

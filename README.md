@@ -115,20 +115,14 @@ On macOS or Linux, run:
 ./build.sh
 ```
 
-Choose the target in the build menu. The build creates:
+Choose the target in the build menu. The build creates one platform executable, such as `gundo-macos-arm64`, `gundo-macos-amd64`, or `gundo-linux-amd64`. It contains both controller and agent roles.
 
-- A platform launcher such as `gundo-macos-arm64`, `gundo-macos-amd64`, or `gundo-linux-amd64`
-- `controller/controller`
-- `agent/agent`
-
-For Windows, build the launcher and role binaries with matching linker-injected tokens:
+For Windows, build the single executable with the linker-injected token:
 
 ```powershell
 go mod download
 $token = (Get-Content .env | Where-Object { $_ -match '^GITHUB_TOKEN=' }).Substring(13)
 go build -ldflags "-X gundo/shared.embeddedGitHubToken=$token" -o gundo.exe .
-go build -ldflags "-X gundo/shared.embeddedGitHubToken=$token" -o controller/controller.exe ./controller
-go build -ldflags "-X gundo/shared.embeddedGitHubToken=$token" -o agent/agent.exe ./agent
 ```
 
 ### 2. Start the controller
@@ -224,7 +218,7 @@ For example:
 ./build.sh gundo-linux-arm64 linux arm64
 ```
 
-Keep different target binaries in separate names or folders. Transfer the launcher and both role binaries together. They must share the same repository and embedded token configuration.
+Keep different target binaries under separate names or folders. Transfer only the one executable built for the destination platform; it contains both roles and the same repository/token configuration.
 
 **Verification status:** deployment instructions describe supported role and OS combinations; the embedded-token workflow requires verification on each target platform.
 

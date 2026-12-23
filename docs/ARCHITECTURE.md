@@ -76,7 +76,7 @@ These names were used in the project discussions; inspect the live code to verif
 | `poller.go` | Older generic `pollComments()` experiment; reported as unused in the active MVP path |
 | `message_test.go`, `client_test.go` | Existing test coverage discussed for messages/client behavior |
 
-Historically all these Go source files used `package main`, so the development invocation was `go run . client` or `go run . controller`, **not** `go run main.go`.
+The role directories now use importable package names (`agent` and `controller`). The root `main` package dispatches roles directly in one executable, so deployment does not require sibling binaries.
 
 ## 6. Heartbeat, discovery, and result waiting
 - Client heartbeats were sent **immediately and then approximately every 2 minutes**.
@@ -151,11 +151,12 @@ preserves those existing paths rather than adding execution capabilities.
 ### Package split, durable client checkpoint, and shutdown signaling (December 2026)
 
 The Go code is organized into `shared/` (GitHub transport, models, messages,
-comment checkpoints, credentials, config), `agent/` (`package main`: client
+comment checkpoints, credentials, config), `agent/` (`package agent`: client
 runtime, atomic `state.json` persistence, task polling, signal handling),
-`controller/` (`package main`: discovery, operator console, command menu,
-result polling), and root `main.go` (dispatcher/launcher for `client`/`agent`
-and `controller`).
+`controller/` (`package controller`: discovery, operator console, command menu,
+result polling), and root `main.go` (the only executable entrypoint). The root
+binary initializes the build-embedded token and dispatches `client` or
+`controller` directly in process, with no sibling executables.
 
 `ClientState` now persists `LastCommentID`, `LastCommentAt`, and
 `HasCheckpoint` so restarted agents resume from their saved bookmark and receive

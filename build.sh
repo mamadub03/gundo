@@ -120,32 +120,12 @@ esac
 
 # -X replaces the package variable before the executable is linked. GOOS and
 # GOARCH select the target platform, while CGO is disabled so cross-builds do
-# not accidentally depend on host C libraries.
-# Build the dispatcher and both role binaries with the same linker-injected token.
-# The root dispatcher locates controller/controller or agent/agent when it starts
-# a role, so those sibling binaries must also be rebuilt for the target platform.
+# not accidentally depend on host C libraries. The root binary contains both
+# roles and dispatches without any sibling executable.
 CGO_ENABLED=0 GOOS="$TARGET_GOOS" GOARCH="$TARGET_GOARCH" go build \
 	-ldflags "-X gundo/shared.embeddedGitHubToken=$token" \
 	-o "$OUTPUT" \
 	.
 
-if [ "$TARGET_GOOS" = "windows" ]; then
-	CONTROLLER_OUTPUT="controller/controller.exe"
-	AGENT_OUTPUT="agent/agent.exe"
-else
-	CONTROLLER_OUTPUT="controller/controller"
-	AGENT_OUTPUT="agent/agent"
-fi
-
-CGO_ENABLED=0 GOOS="$TARGET_GOOS" GOARCH="$TARGET_GOARCH" go build \
-	-ldflags "-X gundo/shared.embeddedGitHubToken=$token" \
-	-o "$CONTROLLER_OUTPUT" \
-	./controller
-
-CGO_ENABLED=0 GOOS="$TARGET_GOOS" GOARCH="$TARGET_GOARCH" go build \
-	-ldflags "-X gundo/shared.embeddedGitHubToken=$token" \
-	-o "$AGENT_OUTPUT" \
-	./agent
-
-printf 'Built %s, %s, and %s for %s/%s with the GitHub token embedded.\n' \
-	"$OUTPUT" "$CONTROLLER_OUTPUT" "$AGENT_OUTPUT" "$TARGET_GOOS" "$TARGET_GOARCH"
+printf 'Built %s for %s/%s with the GitHub token embedded.\n' \
+	"$OUTPUT" "$TARGET_GOOS" "$TARGET_GOARCH"
