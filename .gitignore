@@ -1,0 +1,13 @@
+# Local build secrets
+.env
+.env.*
+!.env.example
+
+# Generated executable artifacts
+*.exe
+/gundo
+/gundo-*
+/controller/controller
+/controller/controller.exe
+/agent/agent
+/agent/agent.exe

@@ -24,7 +24,7 @@
 **Decision:** Initial client actions are `ping`, `get_hostname`, `get_os`, and `get_user`; unsupported actions fail cleanly. **Why:** It gives a testable task/result lifecycle without introducing arbitrary remote execution or destructive operations. Maintenance tasks must preserve this boundary.
 
 ## D8 — Credentials belong outside client state (adopted)
-**Decision:** Keep credentials outside client state. Environment-based provisioning was the original implementation; D12 replaces it with OS credential storage. **Why:** Identity state should not hold secrets. **Later options:** improved provisioning, rotation, minimum scopes, and potentially GitHub App installation tokens; not assumptions about the current implementation.
+**Decision:** Keep credentials outside client state. D12 replaces runtime credential enrollment with build-time token embedding. **Why:** Identity state should remain a stable non-secret record, and distributed binaries should not require machine-specific setup. **Limits:** The executable contains a credential and is not a secret-safe distribution format; token rotation requires rebuilding binaries.
 
 ## D9 — Correctness before API optimization (current engineering sequence)
 **Decision:** Fix truncated comment retrieval first, then incremental/conditional polling, then comprehensive rate-limit/retry behavior. **Why:** `per_page=100` alone fails on larger Issues, while naive pagination alone can increase request volume. The final design must avoid missed messages **and** repetitive history scans.
@@ -39,19 +39,10 @@
 A polished web dashboard, alternative SaaS transports (Calendar/Sheets/Reddit/etc.), generalized plugin system, MCP/Meta-glasses controller, AI-generated transport adapters, automated deployment and deleted-Issue recovery were discussed as possibilities or follow-up work. **Do not describe them as shipped without checking the live repository.**
 
 ## D13 — Independent `package main` directories (`agent/`, `controller/`), `shared/`, and graceful shutdown signaling (adopted December 2026)
-**Decision:** Organize the Go codebase into `shared/` (`package shared`), `agent/` (`package main`), `controller/` (`package main`), and root `main.go` (`package main` launcher/dispatcher that executes an installed/built `controller`/`agent` binary or falls back to `go run` in the repo, plus `setup`), preserving `shared/config.go`. The client catches `os.Interrupt` / `syscall.SIGTERM` (covering Windows `CTRL_C_EVENT`, `CTRL_BREAK_EVENT`, `CTRL_CLOSE_EVENT`, `CTRL_LOGOFF_EVENT`, and `CTRL_SHUTDOWN_EVENT` in console builds) and cancels its heartbeat loop before posting a bounded-timeout `"offline"` heartbeat (`Status: "offline"`), doing the same on `"shutdown"` tasks before invoking OS shutdown. **Why:** Allow `go build` / `go run .` directly inside `controller/` and `agent/` without nested `cmd/` folders, keep binaries separated, prevent stale `"online"` status after shutdown, and prevent in-flight `"online"` heartbeats from racing past `"offline"`. **Limits:** Hard crashes or `kill -9` cannot post `"offline"` and still rely on the 6-minute `offlineThreshold` fallback; hidden GUI (`-H=windowsgui`) or service builds would require `WM_QUERYENDSESSION` or Windows SCM handlers respectively.
+**Decision:** Organize the Go codebase into `shared/` (`package shared`), `agent/` (`package main`), `controller/` (`package main`), and root `main.go` (`package main` launcher/dispatcher that executes an installed/built `controller`/`agent` binary or falls back to `go run` in the repo), preserving `shared/config.go`. The client catches `os.Interrupt` / `syscall.SIGTERM` (covering Windows `CTRL_C_EVENT`, `CTRL_BREAK_EVENT`, `CTRL_CLOSE_EVENT`, `CTRL_LOGOFF_EVENT`, and `CTRL_SHUTDOWN_EVENT` in console builds) and cancels its heartbeat loop before posting a bounded-timeout `"offline"` heartbeat (`Status: "offline"`), doing the same on `"shutdown"` tasks before invoking OS shutdown. **Why:** Allow `go build` / `go run .` directly inside `controller/` and `agent/` without nested `cmd/` folders, keep binaries separated, prevent stale `"online"` status after shutdown, and prevent in-flight `"online"` heartbeats from racing past `"offline"`. **Limits:** Hard crashes or `kill -9` cannot post `"offline"` and still rely on the 6-minute `offlineThreshold` fallback; hidden GUI (`-H=windowsgui`) or service builds would require `WM_QUERYENDSESSION` or Windows SCM handlers respectively.
 
 
-## D12 — OS credential storage and one-time setup (adopted)
-**Decision:** Prompt for a token without echo during explicit `setup` or when a
-mode starts without a saved credential. Validate identity and Issues read access,
-then store it with go-keyring under the current OS user. Load once into process
-memory before starting either mode; no environment fallback. **Why:** Eliminate
-repeated terminal token setup and environment exposure without introducing a
-hosted authentication service. **Scope:** One credential for the configured
-repository per OS user; separate machines can use different tokens. Replacement
-requires process restart and does not affect ClientID/IssueNumber. **Limits:**
-Read-only validation cannot prove write access. Keychain may prompt for approval;
-local administrators or the running user may still extract usable credentials.
+## D12 — Build-time GitHub token embedding (adopted December 2026)
+**Decision:** Read `GITHUB_TOKEN` only from an ignored local `.env` file during a build and inject it through Go linker flags. Initialize the private process-memory token before either mode starts, validate identity and Issues read access, and reject missing or malformed embedded credentials. **Why:** Remove per-machine OS credential enrollment while preserving the existing process-memory API behavior. **Scope:** Controller and client binaries for the same account and repository can be built with the same fine-grained token. Replacement requires rebuilding and redistributing binaries. **Limits:** Linker embedding is not encryption or a hardware-backed secret boundary. Read-only validation cannot prove write access, and anyone who can extract or distribute the executable may recover the credential.
 Store-access errors are not treated as absence. ETags, broad HTTP resilience,
 repository migration, and service installation remain separate work.
