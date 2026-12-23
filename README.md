@@ -83,25 +83,20 @@ The controller and agent exchange information asynchronously through the SaaS pl
 
 ## Getting Started
 
-**NOTE: Currently we are developing an overhaul for the credential/enrollment managment system as we came to the stark realization that we had "over-engineered" our approach. You can walk through this setup process (will be a bit tedious if you're up for it) or wait until our next version release which will introduce our new enrollment system while making setup 10x easier.**
-
-Choose **macOS, Windows, or Linux for either role**. The controller and client can use different operating systems. Use only machines and repositories you are authorized to operate.
-
-**The same Gundo program has three modes:**
+The same Gundo executable supports the `controller` and `client` roles. A fine-grained GitHub token is embedded in the executable at build time, so deployment does not require an OS credential store or a setup prompt on every machine.
 
 | Mode | Where to run it | What it does |
 |:---|:---|:---|
-| `setup` | On the controller machine **and separately on every client machine** | Prompts for a GitHub token and saves it in that machine's OS credential store. |
 | `controller` | On the operator's machine | Lists clients, submits tasks, and displays results. |
 | `client` | On each authorized test machine | Creates its mailbox, checks for tasks, and returns results. |
 
-**Setup on one machine does not configure another machine.** Tokens are not embedded in binaries. Both roles must use the same GitHub message repository, and each must have a locally stored token that can access it.
+Both roles must use the same GitHub message repository and the same build-time token.
 
 ### Step 1 — Prepare GitHub
 
 1. Create a dedicated GitHub repository for Gundo's messages and enable **Issues**. For example: `YOUR_ACCOUNT/gundo-mailboxes`. A private repository keeps task messages and results out of public view.
 2. Create a fine-grained personal access token. Select the repository owner, select only that repository, and grant **Issues: Read and write**. Keep the automatically included Metadata read permission. Complete any organization approval requirements.
-3. Have a token available when running setup on **each** machine. Separate tokens per machine are recommended for independent revocation; using the same token also works.
+3. Keep the token in the local `.env` file used to build Gundo. It is not needed after the executable is built.
 
 Token creation is under GitHub **Settings → Developer settings → Personal access tokens → Fine-grained tokens**. See GitHub's [token instructions](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) and [Issues permission reference](https://docs.github.com/en/rest/issues/issues#create-an-issue).
 
@@ -109,19 +104,23 @@ The source repository you clone can be different from this **message repository*
 
 ### Step 2 — Prepare each machine for its operating system
 
-Every machine needs HTTPS access to `api.github.com`, an interactive terminal for setup, and a working credential store for the user running Gundo.
+Every machine needs HTTPS access to `api.github.com`. Building from source requires Git and Go 1.27.1 or newer; machines receiving the configured executable do not need Git or Go. The executable has no runtime environment or OS credential-store requirement.
 
-| Operating system | Terminal | Credential-store requirement |
-|:---|:---|:---|
-| **macOS** | Terminal (zsh or bash) | An available, unlocked macOS Keychain. Approve access if prompted. |
-| **Windows** | PowerShell | Windows Credential Manager under the signed-in user. |
-| **Linux** | Terminal (bash or another POSIX shell) | A running D-Bus user session and Secret Service provider, such as GNOME Keyring, with an unlocked `login` collection. |
+### Step 2 — Configure the build-time token
 
-**Linux setup:** install GNOME Keyring and the Seahorse keyring manager using your distribution's package manager if they are missing. In your desktop login session, open Seahorse (Passwords and Keys), ensure a password keyring named `login` exists, and unlock it before running Gundo. The credential library documents this requirement in its [Linux dependencies](https://github.com/zalando/go-keyring/tree/v0.2.6#dependencies).
+Copy the example file and replace the placeholder:
 
-A minimal Linux server, SSH session, or container may not have that user session/keyring available. Configure it before continuing; Gundo has no environment-token or plaintext-file fallback. Use the same OS user and credential-store session for setup and later launches. Running under a different user, including through `sudo`, does not reuse the original user's credentials.
+```sh
+cp .env.example .env
+```
 
-Install **Git and Go 1.27.1 or newer** on machines where you will build from source. Build machines also need access to Go dependency downloads. A machine receiving an already configured binary does not need Git or Go; it still needs its OS credential store and its own `setup` step.
+Set `GITHUB_TOKEN` in `.env` to the fine-grained token that can access the configured repository:
+
+```text
+GITHUB_TOKEN=github_pat_your_token
+```
+
+`.env` is ignored by Git. It is build configuration, not a runtime configuration file. The build script reads it and linker-injects the token into the executable; Gundo itself does not read `GITHUB_TOKEN` from the environment.
 
 ### Step 3 — Configure the repository and build
 
@@ -144,105 +143,57 @@ Replace `YOUR_ACCOUNT` with your actual account or organization. Use `owner/repo
 
 **There is one executable for both roles.** `go build` compiles the whole project; `controller` or `client` is selected when you run it. The next two steps give the complete build and startup commands for each role. Run them from the source directory containing `go.mod`, after configuring `config.go`.
 
-### Step 4 — On the CONTROLLER machine: build, enter its token, and run
+### Step 4 — Build and run the controller
 
-Choose the commands for the controller machine's OS. If you already received a configured binary, skip `go mod download` and `go build`, and run `setup` from the binary's directory.
-
-#### Controller on macOS or Linux
-
-Build the executable and open the token prompt:
+On macOS or Linux:
 
 ```sh
 go mod download
-go build -o gundo .
-./gundo setup
-```
-
-When the terminal shows `GitHub token (input hidden):`, **paste the controller's fine-grained GitHub token and press Enter**. Nothing is displayed while you enter it. Use a token with Issues read/write access to the repository configured in `config.go`.
-
-After `Token saved.` appears, start the controller in that terminal:
-
-```sh
+./build.sh
 ./gundo controller
 ```
 
-#### Controller on Windows (PowerShell)
+Running `./build.sh` opens a selection menu with common macOS, Windows, and Linux builds plus a custom-target option. Choose the target you need before building.
 
-Build the executable and open the token prompt:
+For scripts or CI, cross-build with the positional arguments `[output] [GOOS] [GOARCH]`:
+
+```sh
+./build.sh gundo.exe windows amd64
+./build.sh gundo-macos-arm64 darwin arm64
+./build.sh gundo-linux-arm64 linux arm64
+```
+
+On Windows, use PowerShell to build the executable:
 
 ```powershell
 go mod download
-go build -o gundo.exe .
-.\gundo.exe setup
-```
-
-When the terminal shows `GitHub token (input hidden):`, **paste the controller's fine-grained GitHub token and press Enter**. Nothing is displayed while you enter it. Use a token with Issues read/write access to the repository configured in `config.go`.
-
-After `Token saved.` appears, start the controller in that PowerShell window:
-
-```powershell
+$token = (Get-Content .env | Where-Object { $_ -match '^GITHUB_TOKEN=' }).Substring(13)
+go build -ldflags "-X gundo/shared.embeddedGitHubToken=$token" -o gundo.exe .
 .\gundo.exe controller
 ```
 
-**How the controller gets its key:** `setup` stores it in this OS user's Keychain (macOS), Credential Manager (Windows), or Secret Service keyring (Linux). `controller` loads it automatically at startup. Do not use `export GITHUB_TOKEN=...` or `$env:GITHUB_TOKEN=...`; this version does not read that variable. Do not pass the token as a command-line argument.
+The build script or linker injects the token into the executable. A transferred binary already contains the token and can start the controller or client without an additional setup step.
 
-Keep the controller running. An empty agent list is expected until a client starts. This setup has configured only the controller machine; continue on the client machine below.
+Keep the controller running. An empty agent list is expected until a client starts.
 
-### Step 5 — On each CLIENT machine: build or copy, enter its token, and run
+### Step 5 — Build or copy the client executable and run
 
-The client needs a binary for **its own OS and CPU**, configured for the same GitHub message repository as the controller. Either build from the configured source using the commands below, or transfer a binary built using the cross-compilation section.
+The client needs a binary for **its own OS and CPU**, configured for the same GitHub message repository and token as the controller. Build locally or transfer a binary produced by the cross-compilation section.
 
 #### Client on macOS or Linux
 
-If building locally, run these commands in the configured source directory:
-
-```sh
-go mod download
-go build -o gundo .
-```
-
-If you received a binary instead, name it `gundo`, open a terminal in its directory, and make it executable:
-
 ```sh
 chmod +x ./gundo
-```
-
-Now run setup **on this client machine**:
-
-```sh
-./gundo setup
-```
-
-At `GitHub token (input hidden):`, **paste this client's token and press Enter**. It must have Issues read/write access to the same repository. After `Token saved.` appears, start the client:
-
-```sh
 ./gundo client
 ```
 
 #### Client on Windows (PowerShell)
 
-If building locally, run these commands in the configured source directory:
-
-```powershell
-go mod download
-go build -o gundo.exe .
-```
-
-If you received a binary instead, name it `gundo.exe` and open PowerShell in its directory. Git and Go are not needed for a transferred binary.
-
-Now run setup **on this client machine**:
-
-```powershell
-.\gundo.exe setup
-```
-
-At `GitHub token (input hidden):`, **paste this client's token and press Enter**. It must have Issues read/write access to the same repository. After `Token saved.` appears, start the client:
-
 ```powershell
 .\gundo.exe client
 ```
 
-The client loads its token from its own OS credential store. It does not get the token from the controller or from the binary. Run setup and the client as the same OS user.
+No setup command or OS credential store is needed. The executable uses the token embedded during its build.
 
 On the first launch, the client creates its dedicated GitHub Issue and local identity file, then prints its client ID and Issue number. Keep the process running. Later launches reuse the identity. Do not copy another client's state file or the controller's credential storage onto this machine.
 
@@ -257,14 +208,14 @@ You can then try **Get hostname**, **Get operating system**, or **Get current us
 
 ### Later launches and token replacement
 
-Once setup has succeeded on a machine, start only the role you need:
+Start the role you need from the configured executable:
 
 | Machine OS | Controller machine | Client machine |
 |:---|:---|:---|
 | macOS or Linux | `./gundo controller` | `./gundo client` |
 | Windows (PowerShell) | `.\gundo.exe controller` | `.\gundo.exe client` |
 
-Run as the same OS user who ran setup. If a token expires or needs replacement, rerun `setup` **on the affected machine**, then restart its Gundo process. Setup validates identity and Issues **read access**; successful enrollment and Ping verify the write path. Gundo does not read `GITHUB_TOKEN`.
+If a token expires or needs replacement, rebuild the executable with the replacement token and restart the controller or client. Startup validates identity and Issues read access; successful enrollment and Ping verify the write path. Gundo does not read `GITHUB_TOKEN` from the environment.
 
 ### Optional — Build for another OS or CPU
 
@@ -279,48 +230,41 @@ You can build on one machine and transfer the result to another. Set the destina
 | Linux, x64 | `linux` | `amd64` |
 | Linux, ARM64 | `linux` | `arm64` |
 
-**From macOS/Linux (example: build for Windows x64):**
+Build with the script from macOS or Linux:
 
 ```sh
-GOOS=windows GOARCH=amd64 go build -o gundo.exe .
+./build.sh gundo.exe windows amd64
+./build.sh gundo-linux linux amd64
+./build.sh gundo-macos darwin arm64
 ```
 
-**From Windows PowerShell (example: build for Linux x64):**
+Substitute the destination values from the table. Use `./build.sh` for the interactive menu or `./build.sh <output> <GOOS> <GOARCH>` for a scriptable build. For example, `./build.sh gundo.exe windows amd64` creates the dispatcher and embedded role executables for Windows x64. The script disables CGO and builds all binaries with the token from `.env`.
+Keep outputs for different targets in separate folders or filenames to avoid overwriting them. Transfer a binary that was built with the same repository and token configuration.
 
-```powershell
-$env:GOOS = "linux"
-$env:GOARCH = "amd64"
-go build -o gundo .
-Remove-Item Env:GOOS
-Remove-Item Env:GOARCH
-```
+You can run from source with `go run . controller` or `go run . client`, but source runs do not receive the linker-injected token. Use `./build.sh` to create a runnable executable.
 
-Substitute the destination values from the table. Use output filename `gundo.exe` for Windows or `gundo` for macOS/Linux. Keep outputs for different targets in separate folders to avoid overwriting them. Transfer the binary and follow Step 4 or Step 5 **on the destination machine**, including its credential-store preparation and local setup.
-
-You can also run from source with `go run . setup`, `go run . controller`, or `go run . client`. Use `go run .`, not `go run main.go`.
-
-**Verification status:** the previously demonstrated live workflow is macOS controller → Windows client. Instructions for other role/OS combinations describe the platform-specific setup; they do not claim live end-to-end verification on every combination. Linux keyring/session behavior still requires manual verification.
+**Verification status:** deployment instructions describe supported role and OS combinations; the embedded-token workflow requires verification on each target platform.
 
 ### Credentials, state, and existing installations
 
-- **Credential storage:** service `gundo`, account `github:<owner>/<repository>`, under the current OS user. Run `setup` again to replace an expired/revoked token, then restart running processes. A locked or unavailable store must be resolved before startup.
+- **Credential storage:** the fine-grained token is embedded by the build script and copied into private process memory at startup. The executable has no runtime OS credential store or environment-variable fallback.
 - **Client identity on macOS:** `~/Library/Application Support/gundo/state.json`.
 - **Client identity on Windows:** `%APPDATA%\gundo\state.json`.
 - **Client identity on Linux:** `$XDG_CONFIG_HOME/gundo/state.json`, or `~/.config/gundo/state.json` when `XDG_CONFIG_HOME` is unset.
 - **Restart:** keep the state file to reuse the client's identity and mailbox. Do not copy one client's state to another installation. The controller does not need the remote client's state file.
-- **Existing deployment:** set `githubRepository` to the repository your existing clients already use before rebuilding. The credential account name stays the same when the repository stays the same. New repository names use a separate credential entry and require setup.
+- **Existing deployment:** set `githubRepository` to the repository your existing clients already use before rebuilding. Rebuild with the same token and repository configuration for controller/client compatibility.
 - **Changing mailbox repositories:** client state contains no repository name. Reusing old state against a different repository can reference the wrong Issue. Repository migration is not implemented; use a separate OS-user profile for a fresh test installation and retain the original state for the original environment.
 
 ### Troubleshooting and current limits
 
 | Symptom | Check |
 |:---|:---|
-| Setup fails with 401 | Token validity, expiration, or revocation. |
-| Setup fails with 404 | The configured owner/repository, token repository selection, resource owner, and repository existence. A private repository without access can return 404. |
+| Startup reports no embedded token | Build with `./build.sh` and a valid `.env`, or pass `-ldflags=-X gundo/shared.embeddedGitHubToken=<token>` explicitly. |
+| Startup rejects the token with 401 | Token validity, expiration, or revocation. |
+| Startup rejects the token with 404 | The configured owner/repository, token repository selection, resource owner, and repository existence. A private repository without access can return 404. |
 | GitHub returns 403 or 429 | Repository/organization policy, token permissions, approval status, or rate limiting. Do not recreate client mailboxes to work around these errors. |
-| Setup succeeds but enrollment/task posting fails | Issues must be enabled and the token needs Issues write access. Setup validates reads only. |
-| No client appears | Same compiled repository on both machines, client running, Issue open, successful heartbeat, then refresh the controller. |
-| Credential store fails | Run as the OS user who provisioned the token and unlock/enable that user's credential store. On Linux, also check the D-Bus user session, Secret Service provider, and unlocked `login` keyring. |
+| Enrollment/task posting fails | Issues must be enabled and the token needs Issues write access. Startup validation checks reads only. |
+| No client appears | Same configured repository and embedded token on both binaries, client running, Issue open, successful heartbeat, then refresh the controller. |
 | No task result arrives | Confirm the client is still running and inspect its errors. Waiting currently has no timeout; Ctrl+C stops the controller, but does not retract a posted task. |
 
 Startup skips existing task comments, so tasks sent while a client is offline can be skipped on restart. Failed result posts are not durably retried, and automatic recovery for deleted mailboxes is not implemented. Discovery currently reads up to 100 open Issues; comprehensive rate-limit/backoff handling remains pending. Use a small controlled test environment while these reliability items are developed.

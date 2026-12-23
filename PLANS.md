@@ -63,9 +63,9 @@ These reflect the **last confirmed conversation milestone**, not a fresh source-
 
 ### GitHub discovery and credentials
 - [ ] Review `listIssues()` pagination, issue filtering, and behavior when there are more than 100 mailbox Issues.
-- [ ] Add clear startup checks for missing/invalid `GITHUB_TOKEN` and insufficient repo permissions.
+- [x] Add startup checks for missing or malformed embedded GitHub tokens and insufficient repository access.
 - [ ] Document minimum fine-grained PAT permissions, expiration, rotation, and revocation; avoid tokens in logs/repo.
-- [x] Implement operator-entered tokens stored in the OS credential store, with automatic loading and explicit replacement; managed bulk provisioning remains future work.
+- [x] Implement build-time token embedding from an ignored local `.env` file; runtime OS credential enrollment is removed.
 
 ### Deployment, quality, and operator UX
 - [ ] Build reproducible client/controller binaries for target operating systems; document supported architectures and setup.
@@ -91,27 +91,15 @@ These reflect the **last confirmed conversation milestone**, not a fresh source-
 **Current starting point:** The user prioritized credential setup/deployment after the incremental-polling review. Credential-store setup is implemented and automated checks pass. Manual Mac/Windows credential-store and end-to-end verification remains pending. Conditional requests, rate-limit resilience, and deleted-Issue recovery remain separate, unimplemented work requiring approval.
 
 
-## Credential setup verification — November 3, 2026
+## Historical credential-store implementation — November 3, 2026
 
-- [x] Hidden interactive input on missing credentials or explicit `setup`.
-- [x] OS credential storage and one-time startup loading; all five API entry points
-  use the in-memory token, with no `GITHUB_TOKEN` fallback or export.
-- [x] Read-only setup validation of identity and Issues access, with bounded
-  requests and distinct HTTP errors. Write permission is not certified.
-- [x] Mocked tests for saved/missing/locked/empty credentials, cancellation,
-  validation failure before replacement, storage failure, token replacement,
-  response closure, and API credential-source wiring.
-- [x] `gofmt`, `go test ./...` (passed), `go vet ./...`, native `go build`,
-  Windows amd64 cross-build, and `git diff --check` passed. Build outputs:
-  `/private/tmp/gundo-credentials-mac` and
-  `/private/tmp/gundo-credentials-windows.exe`.
-- [ ] Manually verify actual Keychain/Credential Manager setup, relaunch, replacement,
-  and the Mac-controller/Windows-client task/result workflow per README.
+The repository previously used hidden interactive input and OS credential storage
+through `go-keyring`. That implementation is superseded by build-time token
+embedding and should not be described as the current credential workflow.
 
-Dependencies were downloaded with approval. Verification used fake credentials,
-mocked HTTP/storage, no real credential-store access, and no live GitHub API
-requests. Client identity, state-file schema, polling, and diagnostic actions
-were preserved. README and credential architecture/decisions were updated.
+The current implementation expects `.env` build configuration, linker injection,
+startup validation, and private process-memory use. Run the repository's current
+verification suite and target-platform smoke checks after rotating credentials.
 
 
 ## Operator console first increment — November 5, 2026

@@ -111,29 +111,28 @@ Correctness and efficiency are separate:
 **Important:** pagination does not make rate limiting disappear. Re-fetching 1,000 historical comments every 10 seconds would consume many requests even with correct paging. Avoid that through incremental/conditional polling.
 
 ## 9. Credentials and deployment
-GitHub operations historically read `GITHUB_TOKEN` from the environment. The Mac workflow used a token stored in Keychain and exported into a terminal session; the Windows client had a **separate fine-grained GitHub PAT** scoped to the same authorized repository. Tokens should not be persisted in `state.json` or binaries.
 
-Deployment was proven manually with a cross-compiled Windows binary; repeatable packaging/provisioning, token rotation and secrets management remain development work. A future GitHub App may be worth evaluating but is **not** a confirmed MVP dependency.
+`shared/config.go` defines the build-time mailbox repository as `owner/repository`.
+The checked-in value is a placeholder; configure it before building both modes.
+Client state is not repository-scoped, so changing this setting does not migrate
+an existing client's mailbox.
 
+Gundo supports build-time credential embedding. `build.sh` reads `GITHUB_TOKEN`
+from an ignored local `.env` file and passes it to Go's linker as
+`gundo/shared.embeddedGitHubToken`. The running executable does not read system
+environment variables or `.env` files.
 
-### Credential-store startup (November 2026)
+Before starting either mode, `InitializeGitHubToken()` trims and validates the
+embedded value, performs read-only identity and Issues validation, and copies it
+into the private process-wide `githubToken` variable. A missing, malformed, or
+rejected credential stops startup before background goroutines begin. Read
+validation does not certify write permissions.
 
-`config.go` defines the build-time mailbox repository as `owner/repository`.
-All repository API URLs and the credential account (`github:<owner>/<repository>`)
-derive from it. The checked-in value is a placeholder; configure it before
-building both modes. Client state is not repository-scoped, so changing this
-setting does not migrate an existing client's mailbox. See README setup notes.
-
-Before running either mode, Gundo loads one token from the current user's OS
-credential store (macOS Keychain / Windows Credential Manager). If absent,
-interactive hidden entry, read-only identity/Issues validation, and storage run
-before enrollment. `setup` explicitly provisions or replaces the credential
-without touching client state. A private process-wide token is initialized before
-any background goroutines and remains read-only during that run; GitHub API
-entry points use it instead of environment lookups. The credential is not
-exported to the environment. Authentication/storage failures stop setup.
-Read validation does not certify write permissions. Polling and identity
-semantics are unchanged. Actual platform credential-store verification is manual.
+The token is contained in the executable and private process memory, not in
+`state.json` or the OS credential store. Protect build machines and distributed
+binaries accordingly. Token rotation requires rebuilding and replacing the
+executables. A future GitHub App or hosted credential service is not an MVP
+dependency.
 
 
 ### Operator console (November 2026)
@@ -155,8 +154,8 @@ The Go code is organized into `shared/` (GitHub transport, models, messages,
 comment checkpoints, credentials, config), `agent/` (`package main`: client
 runtime, atomic `state.json` persistence, task polling, signal handling),
 `controller/` (`package main`: discovery, operator console, command menu,
-result polling), and root `main.go` (dispatcher/launcher for `client`/`agent`,
-`controller`, and `setup`).
+result polling), and root `main.go` (dispatcher/launcher for `client`/`agent`
+and `controller`).
 
 `ClientState` now persists `LastCommentID`, `LastCommentAt`, and
 `HasCheckpoint` so restarted agents resume from their saved bookmark and receive

@@ -6,8 +6,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-
-	"gundo/shared"
 )
 
 func main() {
@@ -15,7 +13,6 @@ func main() {
 		fmt.Println("Usage:")
 		fmt.Println("  go run . client")
 		fmt.Println("  go run . controller")
-		fmt.Println("  go run . setup  (save or replace the GitHub token)")
 		return
 	}
 
@@ -24,12 +21,6 @@ func main() {
 		runTarget("agent", os.Args[2:])
 	case "controller":
 		runTarget("controller", os.Args[2:])
-	case "setup":
-		// Credential replacement does not load or change the client's identity file.
-		if err := shared.SetupGitHubToken(); err != nil {
-			fmt.Fprintf(os.Stderr, "Token setup failed: %v\n", err)
-			os.Exit(1)
-		}
 	default:
 		fmt.Println("Unknown mode:", os.Args[1])
 	}

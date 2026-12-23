@@ -1,113 +1,54 @@
 package shared
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"time"
-
-	"github.com/zalando/go-keyring"
-	"golang.org/x/term"
 )
 
-const credentialService = "gundo"
-const credentialAccount = "github:" + githubRepository
+// embeddedGitHubToken is supplied to Go's linker at build time through
+// "-ldflags=-X gundo/shared.embeddedGitHubToken=<token>". It is not read from
+// an environment variable or persisted in Gundo's client state.
+var embeddedGitHubToken string
 
-// Initialized before starting either mode's goroutines; read-only afterward.
-// The token stays in process memory, never in the environment or client state.
+// githubToken is initialized once before the controller or client starts its
+// goroutines. GitHub API calls read this process-memory value for the lifetime
+// of the process; the executable is responsible for providing it at build time.
 var githubToken string
 
 func currentGitHubToken() (string, error) {
 	if githubToken == "" {
-		return "", fmt.Errorf("GitHub authentication is not initialized; run gundo setup")
+		return "", fmt.Errorf("GitHub authentication is not initialized; rebuild Gundo with an embedded token")
 	}
 	return githubToken, nil
 }
 
-func loadStoredToken() (string, error) {
-	return keyring.Get(credentialService, credentialAccount)
-}
-
-func saveStoredToken(token string) error {
-	return keyring.Set(credentialService, credentialAccount, token)
-}
-
-func promptForToken() (string, error) {
-	fd := int(os.Stdin.Fd())
-	if !term.IsTerminal(fd) {
-		return "", fmt.Errorf("token setup requires an interactive terminal; run gundo setup as the user who will run Gundo")
-	}
-	fmt.Print("GitHub token (input hidden): ")
-	input, err := term.ReadPassword(fd)
-	fmt.Println()
-	if err != nil {
-		return "", fmt.Errorf("could not read token; setup cancelled")
-	}
-	return string(input), nil
-}
-
-func validateEnteredToken(token string) error {
+// validateEmbeddedToken checks identity and Issues access against the exact
+// configured repository. It intentionally does not create or modify resources.
+func validateEmbeddedToken(token string) error {
 	client := &http.Client{
 		Timeout: 10 * time.Second,
-		// Setup must validate this destination, not follow a repository move or login redirect.
+		// Authentication validation must not follow a repository move or login redirect.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	return validateGitHubToken(client, token)
 }
 
+// InitializeGitHubToken copies the build-embedded credential into the private
+// process-memory value used by the GitHub transport. A missing or malformed
+// credential prevents the controller or client from starting.
 func InitializeGitHubToken() error {
-	token, err := resolveGitHubToken(loadStoredToken, promptForToken, validateEnteredToken, saveStoredToken)
-	if err != nil {
+	token := strings.TrimSpace(embeddedGitHubToken)
+	if token == "" {
+		return fmt.Errorf("executable was built without a GitHub token")
+	}
+	if strings.ContainsAny(token, "\r\n\t ") {
+		return fmt.Errorf("embedded GitHub token must not contain whitespace")
+	}
+	if err := validateEmbeddedToken(token); err != nil {
 		return err
 	}
 	githubToken = token
 	return nil
-}
-
-func SetupGitHubToken() error {
-	_, err := enterAndSaveToken(promptForToken, validateEnteredToken, saveStoredToken)
-	if err == nil {
-		fmt.Println("Token saved. Authentication and Issues read access verified; write permission was not tested. Restart running Gundo processes to use it.")
-	}
-	return err
-}
-
-// Function arguments keep tests away from real credentials, terminals, and GitHub.
-func resolveGitHubToken(load func() (string, error), prompt func() (string, error), validate func(string) error, save func(string) error) (string, error) {
-	token, err := load()
-	if err == nil {
-		if strings.TrimSpace(token) == "" {
-			return "", fmt.Errorf("saved credential is empty; run gundo setup to replace it")
-		}
-		return token, nil
-	}
-	if !errors.Is(err, keyring.ErrNotFound) {
-		// Never treat denied/locked storage as missing, or include backend secret output.
-		return "", fmt.Errorf("cannot access the OS credential store; unlock it or check access for the current user")
-	}
-	return enterAndSaveToken(prompt, validate, save)
-}
-
-func enterAndSaveToken(prompt func() (string, error), validate func(string) error, save func(string) error) (string, error) {
-	token, err := prompt()
-	if err != nil {
-		return "", err
-	}
-	token = strings.TrimSpace(token)
-	if token == "" {
-		return "", fmt.Errorf("token cannot be empty")
-	}
-	if strings.ContainsAny(token, "\r\n\t ") {
-		return "", fmt.Errorf("token must not contain whitespace")
-	}
-	// Validation does not post anything. A rejected replacement never reaches storage.
-	if err := validate(token); err != nil {
-		return "", err
-	}
-	if err := save(token); err != nil {
-		return "", fmt.Errorf("could not save token in the OS credential store; check store access and retry setup")
-	}
-	return token, nil
 }
