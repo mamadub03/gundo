@@ -1,35 +1,29 @@
-
 <div align="center">
 
 # Gundo
 
-### A Go Controller and Client Using GitHub Issues
+### A Go Controller and Agent Using GitHub Issues
 
-An open-source C2 framework built in Go for authorized red teaming and adversary emulation, using third-party SaaS platforms to communicate with remote agents.
+An open-source C2 framework built in Go for authorized red teaming and adversary emulation, utilizing GitHub Issues to mask operator traffic as normal and communicate with remote agents.
 
-<sub>Go &nbsp;·&nbsp; GitHub Issues &nbsp;·&nbsp; Terminal Controller</sub>
+<img src="https://img.shields.io/badge/Go-1A2838?style=for-the-badge&logo=go&logoColor=6CABDD" />
+<img src="https://img.shields.io/badge/GitHub_Issues-1A2838?style=for-the-badge&logo=github&logoColor=white" />
+<img src="https://img.shields.io/badge/C2-1A2838?style=for-the-badge&logo=gnubash&logoColor=6CABDD" />
 
 <br/>
-
-[**Getting Started**](#getting-started) &nbsp;·&nbsp;
-[**Documentation**](#documentation) &nbsp;·&nbsp;
-[**Architecture**](#architecture) &nbsp;·&nbsp;
-[**Contributing**](#contributing)
 
 </div>
 
-<br/>
-
----
 
 ## Overview
 
 Gundo is a command-and-control (C2) framework that uses GitHub Issues to mask red team telemetry in normal network traffic built with GoLang. It enables operators to manage remote agents, execute commands, and retrieve results using GitHub Issues as a communication channels.
 
-[MITRE ATT&CK's T1102 Web Service Technique]([url](https://attack.mitre.org/techniques/T1102/)) has a couple examples of this technique used in the wild by APTs. Highly recommend checking this out as it will provide better context as to how Gundo works.
+[MITRE ATT&CK's T1102 Web Service Technique](https://attack.mitre.org/techniques/T1102/) has a couple examples of this technique used in the wild by APTs. Highly recommend checking this out as it will provide better context as to how Gundo works.
 
 > [!IMPORTANT]
-> This tool is a proof-of-concept designed and developed for security research and defensive analysis, demonstrating the feasibility of SaaS platforms like GitHub as a C2 channel. As permitted under GitHub's Acceptable Use Policy regarding dual-use research content, the maintainers bear no responsibility for any damages or unauthorized use arising from this tool.
+> This tool is a proof-of-concept designed and developed for security research and defensive analysis, demonstrating the feasibility of SaaS platforms like GitHub as a C2 channel. Gundo is intended exclusively for authorized red teaming, adversary emulation, educational environments, and controlled security assessments. As permitted under GitHub's Acceptable Use Policy regarding dual-use research content, the maintainers bear no responsibility for any damages or unauthorized use arising from this tool.Users are responsible for obtaining proper authorization before deployment and complying with applicable laws and third-party service policies.
+
 
 ### Why Gundo?
 
@@ -52,13 +46,13 @@ This provides red team operators with an alternative communication channel for a
 - **State Management** - State files are generated on enrollment to allow agents to continue in same repository when the agent process is killed.
 
 
-## Getting Started
+## Setup
 
 **NOTE:** The **same** Gundo executable supports both the `controller` and `agent` roles. 
 
 | Mode | Where to run it | What it does |
 |:---|:---|:---|
-| `controller` | On the operator's machine | Lists clients, submits tasks, and displays results. |
+| `controller` | On the operator's machine | Lists agents, submits tasks, and displays results. |
 | `agent` | On the target machine | Creates its mailbox, checks for tasks, runs tasks, and returns results. |
 
 Both the `controller` and `agent` must use the same GitHub repository and the same build-time token.
@@ -117,7 +111,7 @@ On macOS or Linux, run:
 
 Choose the target in the build menu. The build creates one platform executable, such as `gundo-macos-arm64`, `gundo-macos-amd64`, or `gundo-linux-amd64`. It contains both controller and agent roles.
 
-For Windows, build the single executable with the linker-injected token:
+At the moment, a build script is only provided for macOS/Linux machines. If you would like to build for Windows, build the single executable with the linker-injected token via the following PowerShell command:
 
 ```powershell
 go mod download
@@ -141,51 +135,51 @@ Windows:
 .\gundo.exe controller
 ```
 
-An empty agent list is normal until a client starts.
+An empty agent list is normal until an agent starts.
 
-### 3. Start the client
+### 3. Start the agent
 
 Build or copy the matching platform binaries, then run:
 
-On the client platform, use the matching launcher name:
+On the agent platform, use the matching launcher name:
 
 ```sh
-./gundo-macos-arm64 client
+./gundo-macos-arm64 agent
 ```
 
-Use `./gundo-macos-amd64 client` or `./gundo-linux-amd64 client` for those targets.
+Use `./gundo-macos-amd64 agent` or `./gundo-linux-amd64 agent` for those targets.
 
 Windows:
 
 ```powershell
-.\gundo.exe client
+.\gundo.exe agent
 ```
 
-On first launch, the client creates its GitHub Issue mailbox and local identity file.
+On first launch, the agent creates its GitHub Issue mailbox and local identity file.
 
 ### 4. Verify
 
 1. Refresh agents in the controller.
-2. Select the client shown by ID and Issue number.
+2. Select the agent shown by ID and Issue number.
 3. Choose **Ping**.
 4. Confirm the response is `pong` with the matching TaskID.
 
-Allow for client polling, result polling, and GitHub latency.
+Allow for agent polling, result polling, and GitHub latency.
 
 ### Later launches and token replacement
 
 Start the role you need from the configured executable:
 
-| Machine OS | Controller machine | Client machine |
+| Machine OS | Controller machine | Agent machine |
 |:---|:---|:---|
-| macOS or Linux | `./gundo-macos-arm64 controller` | `./gundo-macos-arm64 client` |
-| Windows (PowerShell) | `.\gundo.exe controller` | `.\gundo.exe client` |
+| macOS or Linux | `./gundo-macos-arm64 controller` | `./gundo-macos-arm64 agent` |
+| Windows (PowerShell) | `.\gundo.exe controller` | `.\gundo.exe agent` |
 
-If a token expires or needs replacement, rebuild the executable with the replacement token and restart the controller or client. Startup validates identity and Issues read access; successful enrollment and Ping verify the write path. Gundo does not read `GITHUB_TOKEN` from the environment.
+If a token expires or needs replacement, rebuild the executable with the replacement token and restart the controller or agent.
 
 ### Cross-build for another OS or CPU
 
-Run this from macOS or Linux. Set the destination OS and CPU; do not transfer a native binary to a different platform.
+Run this from macOS or Linux. Set the destination OS and CPU for the intended target
 
 | Destination | `GOOS` | `GOARCH` |
 |:---|:---|:---|
@@ -217,21 +211,29 @@ For example:
 ./build.sh gundo-macos-arm64 darwin arm64
 ./build.sh gundo-linux-arm64 linux arm64
 ```
+---
+### How does Gundo manage state?
 
-Keep different target binaries under separate names or folders. Transfer only the one executable built for the destination platform; it contains both roles and the same repository/token configuration.
+What happens when an agent restarts after it dies? How does Gundo remember which agent it currently is and which GitHub Issue belongs to it?
 
-**Verification status:** deployment instructions describe supported role and OS combinations; the embedded-token workflow requires verification on each target platform.
+On startup, each Gundo agent automatically creates and stores each agent's identity locally in a `state.json` file, allowing it to retain its identity and associated mailbox across restarts. That way a new issue does not have to be created every time an agent were to restart. This would only occur if the state.json file was found and removed.  
 
-### Credentials, state, and existing installations
+The location of this file depends on the operating system.
 
-- **Credential storage:** the fine-grained token is embedded by the build script and copied into private process memory at startup. The executable has no runtime OS credential store or environment-variable fallback.
-- **Client identity on macOS:** `~/Library/Application Support/gundo/state.json`.
-- **Client identity on Windows:** `%APPDATA%\gundo\state.json`.
-- **Client identity on Linux:** `$XDG_CONFIG_HOME/gundo/state.json`, or `~/.config/gundo/state.json` when `XDG_CONFIG_HOME` is unset.
-- **Restart:** keep the state file to reuse the client's identity and mailbox. Do not copy one client's state to another installation. The controller does not need the remote client's state file.
-- **Existing deployment:** set `githubRepository` to the repository your existing clients already use before rebuilding. Rebuild with the same token and repository configuration for controller/client compatibility.
-- **Changing mailbox repositories:** client state contains no repository name. Reusing old state against a different repository can reference the wrong Issue. Repository migration is not implemented; use a separate OS-user profile for a fresh test installation and retain the original state for the original environment.
+| Operating System | State File Location |
+|---|---|
+| Windows | `%APPDATA%\gundo\state.json` |
+| macOS | `~/Library/Application Support/gundo/state.json` |
+| Linux | `$XDG_CONFIG_HOME/gundo/state.json` or `~/.config/gundo/state.json` |
 
+Each state file is unique to its installation and should never be shared between agents. The controller does not require access to these files.
+
+> [!WARNING]
+> Agent state does not store repository information. Switching repositories while retaining existing state may cause an agent to reference an unrelated GitHub Issue and error. Repository migration is currently unsupported.
+
+For a deeper explanation of agent identity, credential management, and state persistence, see [ARCHITECTURE.md](Architecture.md).
+
+---
 ### Troubleshooting and current limits
 
 | Symptom | Check |
@@ -239,12 +241,12 @@ Keep different target binaries under separate names or folders. Transfer only th
 | Startup reports no embedded token | Build with `./build.sh` and a valid `.env`, or pass `-ldflags=-X gundo/shared.embeddedGitHubToken=<token>` explicitly. |
 | Startup rejects the token with 401 | Token validity, expiration, or revocation. |
 | Startup rejects the token with 404 | The configured owner/repository, token repository selection, resource owner, and repository existence. A private repository without access can return 404. |
-| GitHub returns 403 or 429 | Repository/organization policy, token permissions, approval status, or rate limiting. Do not recreate client mailboxes to work around these errors. |
+| GitHub returns 403 or 429 | Repository/organization policy, token permissions, approval status, or rate limiting. Do not recreate agent mailboxes to work around these errors. |
 | Enrollment/task posting fails | Issues must be enabled and the token needs Issues write access. Startup validation checks reads only. |
-| No client appears | Same configured repository and embedded token on both binaries, client running, Issue open, successful heartbeat, then refresh the controller. |
-| No task result arrives | Confirm the client is still running and inspect its errors. Waiting currently has no timeout; Ctrl+C stops the controller, but does not retract a posted task. |
+| No agent appears | Same configured repository and embedded token on both binaries, agent running, Issue open, successful heartbeat, then refresh the controller. |
+| No task result arrives | Confirm the agent is still running and inspect its errors. Waiting currently has no timeout; Ctrl+C stops the controller, but does not retract a posted task. |
 
-Startup skips existing task comments, so tasks sent while a client is offline can be skipped on restart. Failed result posts are not durably retried, and automatic recovery for deleted mailboxes is not implemented. Discovery currently reads up to 100 open Issues; comprehensive rate-limit/backoff handling remains pending. Use a small controlled test environment while these reliability items are developed.
+Startup skips existing task comments, so tasks sent while an agent is offline can be skipped on restart. Failed result posts are not durably retried, and automatic recovery for deleted mailboxes is not implemented. Discovery currently reads up to 100 open Issues. Use a small controlled test environment while these reliability items are developed.
 
 ### Development checks
 
@@ -261,30 +263,10 @@ Automated transport and credential tests use mocked HTTP/storage boundaries. The
 
 ## Documentation
 
-The checked-in references describe the current implementation and remaining work:
+For more information regarding the different areas of the framework, feel free to reference the following documentation.
 
 | Guide | Description |
 |:---|:---|
-| [Getting Started](#getting-started) | Configure the repository, build the binaries, and run the Quick Start. |
-| [Architecture](docs/ARCHITECTURE.md) | Controller/client flow, message identity, polling, and credentials. |
-| [Decisions](docs/DECISIONS.md) | Established implementation choices and their rationale. |
-| [Development plan](PLANS.md) | Completed milestones, verification notes, and known reliability work. |
+| [Architecture](docs/ARCHITECTURE.md) | Controller/agent flow, message identity, polling, and credentials. |
+| [Decisions](docs/DECISIONS.md) | Established implementation choices and their rationale for coding agents. |
 | [Agent instructions](AGENTS.md) | Repository conventions for coding agents. |
-
----
-
-## Contributing
-
-Gundo is an open-source framework welcoming contributions to its core functionality, transport integrations, testing, documentation, and developer experience.
-
-Contribution guidelines and development setup instructions will be provided in `CONTRIBUTING.md`.
-
-Related defensive research and detection engineering efforts are maintained in separate repositories.
-
----
-
-## Responsible Use
-
-Gundo is intended exclusively for authorized red teaming, adversary emulation, educational environments, and controlled security assessments.
-
-Users are responsible for obtaining proper authorization before deployment and complying with applicable laws and third-party service policies.
