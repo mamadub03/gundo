@@ -1,4 +1,5 @@
-package main
+// Package agent implements the client role and local GitHub mailbox lifecycle.
+package agent
 
 import (
 	"context"
