@@ -24,15 +24,18 @@ An open-source C2 framework built in Go for authorized red teaming and adversary
 
 ## Overview
 
-Gundo is an open-source command-and-control (C2) framework built in Go for authorized red teaming and adversary emulation. It enables operators to manage remote agents, execute commands, and retrieve results using third-party Software-as-a-Service (SaaS) platforms as communication channels.
+Gundo is a command-and-control (C2) framework that uses GitHub Issues to mask red team telemetry in normal network traffic built with GoLang. It enables operators to manage remote agents, execute commands, and retrieve results using GitHub Issues as a communication channels.
+
+[MITRE ATT&CK's T1102 Web Service Technique]([url](https://attack.mitre.org/techniques/T1102/)) has a couple examples of this technique used in the wild by APTs. Highly recommend checking this out as it will provide better context as to how Gundo works.
+
+> [!IMPORTANT]
+> This tool is a proof-of-concept designed and developed for security research and defensive analysis, demonstrating the feasibility of SaaS platforms like GitHub as a C2 channel. As permitted under GitHub's Acceptable Use Policy regarding dual-use research content, the maintainers bear no responsibility for any damages or unauthorized use arising from this tool.
 
 ### Why Gundo?
 
-Traditional C2 frameworks often rely on agents communicating directly with dedicated command servers. These connections can expose C2 infrastructure and provide defenders with identifiable network activity to investigate or block.
+Traditional C2 frameworks often rely on agents communicating directly with dedicated command servers. Operators typically utilize redirectors to mask communications and the location from these command servers. However, these redirectors come with the challenge of managing and setting up the infrastructure which can become a hassle. Throw in the glaringly obvious malice behind newly created redirector infrastructure and detection becomes rather trivial for defenders. These connections can expose C2 infrastructure and provide defenders with identifiable network activity to investigate or block.
 
-Gundo takes a different approach by routing C2 communication through legitimate SaaS platforms, beginning with GitHub Issues.
-
-Instead of connecting directly to a C2 server, agents communicate with GitHub's API, allowing C2 activity to blend with ordinary SaaS traffic.
+Gundo takes a different approach by routing C2 communication through GitHub Issues via the GitHub API. That way compromised endpoints only see communication from their machine to GitHub; not from their machine to a malicious redirector or their machine to the operator server.
 
 This provides red team operators with an alternative communication channel for authorized engagements while maintaining the ability to issue commands, manage agents, and retrieve results like a traditional C2.
 
@@ -41,72 +44,42 @@ This provides red team operators with an alternative communication channel for a
 ## Features
 
 - **Remote Task Execution** — Issue commands to remote agents and retrieve execution results.
-- **Agent Management** — Manage remote agents and monitor their activity through the operator interface.
+- **Agent Management** — Manage remote agents and monitor their activity through the interactive CLI operator interface.
 - **SaaS-Based Communication** — Exchange tasks and results through GitHub Issues instead of direct agent-to-controller connections.
-- **Asynchronous Operations** — Agents periodically check for new tasks and return results without maintaining persistent connections.
-- **GitHub Transport** — One Issue per client, with paginated and incremental comment retrieval. Interchangeable transports are planned.
+- **Asynchronous Operations** — Agents periodically check for new tasks and return results instead of maintaining persistent connections.
+- **GitHub Transport** — One Issue per agent, with paginated and incremental comment retrieval to allow completeness.
 - **Operator Interface** — Manage agents, submit tasks, and review execution results from a centralized interface.
+- **State Management** - State files are generated on enrollment to allow agents to continue in same repository when the agent process is killed.
 
-This version is a terminal-operated prototype. MCP, glasses integration, a web dashboard, and additional SaaS transports are not implemented. The current source also contains custom-command and shutdown actions; use the diagnostic actions below for the initial setup check.
-
----
-
-## Architecture
-
-<div align="center">
-
-<img src="assets/architecture/gundo-overview.png" alt="Gundo communication flow: controller posts a task to a client-specific GitHub Issue, the client polls and posts its result, and the controller retrieves the result." width="1000">
-
-</div>
-
-The diagram shows one client's dedicated Issue mailbox. Timing note: the current client polls for tasks approximately every 10 seconds
-
-Gundo consists of three main components:
-
-| Component | Responsibility |
-|:---|:---|
-| **Controller** | Manages operator requests, agent communication, and execution results. |
-| **Transport** | Exchanges commands and results through a supported SaaS API. |
-| **Agent** | Retrieves commands, executes tasks, and returns results. |
-
-### Communication Flow
-
-1. The operator submits a command through Gundo's interface.
-2. The controller publishes the command through the configured SaaS transport.
-3. The agent retrieves the command during its next check.
-4. The agent executes the task and publishes the result.
-5. The controller retrieves the result and presents it to the operator.
-
-The controller and agent exchange information asynchronously through the SaaS platform without maintaining a direct connection.
-
----
 
 ## Getting Started
 
-The same Gundo executable supports the `controller` and `client` roles. A fine-grained GitHub token is embedded in the executable at build time, so deployment does not require an OS credential store or a setup prompt on every machine.
+**NOTE:** The **same** Gundo executable supports both the `controller` and `agent` roles. 
 
 | Mode | Where to run it | What it does |
 |:---|:---|:---|
 | `controller` | On the operator's machine | Lists clients, submits tasks, and displays results. |
-| `client` | On each authorized test machine | Creates its mailbox, checks for tasks, and returns results. |
+| `agent` | On the target machine | Creates its mailbox, checks for tasks, runs tasks, and returns results. |
 
-Both roles must use the same GitHub message repository and the same build-time token.
+Both the `controller` and `agent` must use the same GitHub repository and the same build-time token.
 
-### Step 1 — Prepare GitHub
+### Step 1: Prepare GitHub
 
-1. Create a dedicated GitHub repository for Gundo's messages and enable **Issues**. For example: `YOUR_ACCOUNT/gundo-mailboxes`. A private repository keeps task messages and results out of public view.
+1. Create a dedicated GitHub repository for Gundo's messages and enable **Issues**. This repository can be either public or private.
+
 2. Create a fine-grained personal access token. Select the repository owner, select only that repository, and grant **Issues: Read and write**. Keep the automatically included Metadata read permission. Complete any organization approval requirements.
+
 3. Keep the token in the local `.env` file used to build Gundo. It is not needed after the executable is built.
 
 Token creation is under GitHub **Settings → Developer settings → Personal access tokens → Fine-grained tokens**. See GitHub's [token instructions](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) and [Issues permission reference](https://docs.github.com/en/rest/issues/issues#create-an-issue).
 
-The source repository you clone can be different from this **message repository**.
+You do not need to create an issue for an agent. That process is done automatically on agent startup.
 
-### Step 2 — Prepare each machine for its operating system
+### Step 2: Prepare each machine for its operating system
 
-Every machine needs HTTPS access to `api.github.com`. Building from source requires Git and Go 1.27.1 or newer; machines receiving the configured executable do not need Git or Go. The executable has no runtime environment or OS credential-store requirement.
+Both endpoints (operator and target) needs HTTPS access to `api.github.com`. Operator machines when building from source requires Git and Go 1.27.1 or newer; Target machines do not need Git or Go.
 
-### Step 2 — Configure the build-time token
+### Step 3: Configure the build-time token
 
 Copy the example file and replace the placeholder:
 
@@ -120,9 +93,9 @@ Set `GITHUB_TOKEN` in `.env` to the fine-grained token that can access the confi
 GITHUB_TOKEN=github_pat_your_token
 ```
 
-`.env` is ignored by Git. It is build configuration, not a runtime configuration file. The build script reads it and linker-injects the token into the executable; Gundo itself does not read `GITHUB_TOKEN` from the environment.
+`.env` is ignored by Git. It is build configuration, not a runtime configuration file. The build script reads it and linker-injects the token into the executable
 
-### Step 3 — Configure the repository and build
+### Step 4: Configure the repository and build
 
 **If you received a configured binary for your OS and CPU, skip to Step 4 or Step 5.** Otherwise, build from source using the instructions below. Repeat on each build machine, or use the cross-compilation instructions later in this guide.
 
@@ -143,7 +116,7 @@ Replace `YOUR_ACCOUNT` with your actual account or organization. Use `owner/repo
 
 **There is one executable for both roles.** `go build` compiles the whole project; `controller` or `client` is selected when you run it. The next two steps give the complete build and startup commands for each role. Run them from the source directory containing `go.mod`, after configuring `config.go`.
 
-### Step 4 — Build and run the controller
+### Step 5: — Build and run the controller
 
 On macOS or Linux:
 
@@ -176,7 +149,7 @@ The build script or linker injects the token into the executable. A transferred 
 
 Keep the controller running. An empty agent list is expected until a client starts.
 
-### Step 5 — Build or copy the client executable and run
+### Step 6: — Build or copy the client executable and run
 
 The client needs a binary for **its own OS and CPU**, configured for the same GitHub message repository and token as the controller. Build locally or transfer a binary produced by the cross-compilation section.
 
@@ -197,7 +170,7 @@ No setup command or OS credential store is needed. The executable uses the token
 
 On the first launch, the client creates its dedicated GitHub Issue and local identity file, then prints its client ID and Issue number. Keep the process running. Later launches reuse the identity. Do not copy another client's state file or the controller's credential storage onto this machine.
 
-### Step 6 — On the controller: verify the connection
+### Step 7: — On the controller: verify the connection
 
 1. Select **Refresh agents** in the running controller.
 2. Find the client using the ID and Issue number printed in its terminal.
