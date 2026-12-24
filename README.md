@@ -17,7 +17,7 @@ An open-source C2 framework built in Go for authorized red teaming and adversary
 
 ## Overview
 
-Gundo is a command-and-control (C2) framework that uses GitHub Issues to mask red team telemetry in normal network traffic built with GoLang. It enables operators to manage remote agents, execute commands, and retrieve results using GitHub Issues as a communication channels.
+Gundo is a command-and-control (C2) framework that uses GitHub Issues to mask red team telemetry in normal network traffic built with GoLang. It enables operators to manage remote agents, execute commands, and retrieve results using GitHub Issues as a communication channel.
 
 [MITRE ATT&CK's T1102 Web Service Technique](https://attack.mitre.org/techniques/T1102/) has a couple examples of this technique used in the wild by APTs. Highly recommend checking this out as it will provide better context as to how Gundo works.
 
