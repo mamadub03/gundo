@@ -1,172 +1,328 @@
-# Gundo — Architecture
+<div align="center">
 
-> **Status:** Reconstructed from project discussions through October 2026. The Mac-controller / Windows-client MVP was demonstrated; exact source details and any subsequent edits must be checked against the current repository. This is not a claim that every proposed feature has been implemented.
+# Gundo Architecture
 
-## 1. Goal and boundaries
-Gundo is a Go controller/client system for authorized security competitions. Its defining current design is **asynchronous communication through a third-party SaaS API** rather than a direct controller-to-client connection. Today that API is GitHub Issues/comments.
+A technical overview of Gundo's software architecture, component
+responsibilities, data models, and underlying design decisions.
 
-The intended long-term separation is:
-- **Operations layer:** operator interface, discovery, client selection, task tracking, results, and eventual web UI.
-- **Transport layer:** GitHub API integration now; potentially interchangeable authorized SaaS adapters later.
-- **Execution layer:** client lifecycle, health reporting, task dispatch, and a constrained action handler.
+[**README**](../README.md) &nbsp;·&nbsp;
+[**Getting Started**](GETTING_STARTED.md) &nbsp;·&nbsp;
+[**Design Decisions**](DECISIONS.md)
 
-These are **logical boundaries**; they do not imply a completed package/plugin architecture. MCP, Meta-glasses control, AI-generated transports, and a multi-SaaS catalog were ideas discussed for later—not confirmed v1 functionality.
+</div>
 
-## 2. Working MVP data flow
+---
+
+## Table of Contents
+
+- [Architecture Overview](#architecture-overview)
+- [Project Structure](#project-structure)
+- [Core Components](#core-components)
+- [Data Model](#data-model)
+- [State Management](#state-management)
+- [Security Considerations](#security-considerations)
+- [Architectural Limitations](#architectural-limitations)
+- [Design Decisions](#design-decisions)
+
+---
+
+## Architecture Overview
+
+### How is Gundo structured?
+
+<!--
+Introduce the architecture in 2-3 short paragraphs.
+
+Cover:
+- The overall architectural pattern.
+- The major software components.
+- The external dependencies.
+- The boundaries of the system.
+- The overarching design philosophy.
+
+Keep this high-level. Assume the reader has already read the README.
+-->
+
+<p align="center">
+  <img src="./assets/system-context.svg" width="900"
+       alt="Gundo system context diagram">
+</p>
+
+<p align="center">
+  <sub>Figure 1 — Gundo System Context</sub>
+</p>
+
+<!--
+Briefly explain how to interpret the diagram.
+
+Avoid repeating everything visually represented.
+-->
+
+### Design Principles
+
+<!--
+Explain the principles that influence the architecture.
+Only include principles demonstrated by the current codebase.
+-->
+
+| Principle | Description |
+|---|---|
+| Modularity | |
+| Separation of Concerns | |
+| Maintainability | |
+| Portability | |
+
+---
+
+## Project Structure
+
+### How is the codebase organized?
+
+<!--
+Introduce the repository's organization.
+
+Explain the reasoning behind the package structure and
+how contributors should navigate the codebase.
+-->
 
 ```text
-Mac / operator controller                 Windows / remote test client
-  discoverClients()                         loadState() / saveState()
-  choose online client                      heartbeatLoop()
-  create task                               pollTasks()
-        |                                          ^
-        v                                          |
-  GitHub Issue dedicated to THIS client (comments form mailbox)
-        ^                                          |
-        |                                          v
-  waitForResult(TaskID)                    handleTask() allowlist
-        ^                                          |
-        +----------- GitHub result comment <------+ 
+gundo/
+├── ...
+├── ...
+├── ...
+└── ...
 ```
 
-**Exactly one Issue per client** is the established MVP choice. Multiple clients have separate Issues, not one shared task thread. A GitHub Issue is a logical mailbox, not proof that its client is currently online.
+<!--
+Include only architecturally relevant directories.
+Avoid listing every individual source file.
+-->
 
-## 3. Identity, enrollment, and restart
-Client state was defined as:
-
-```go
-type ClientState struct {
-    ClientID    string `json:"client_id"`
-    IssueNumber int    `json:"issue_number"`
-}
-```
-
-Historically, `state.go` stores this under the OS user configuration directory in `gundo/state.json` using `os.UserConfigDir()`.
-
-**First run:** load state → if absent, generate a UUID (`ClientID`) → `createIssue()` → save the ID and GitHub Issue number → initialize client → start heartbeat and task polling.
-
-**Restart:** load the same ID and Issue number → resume the client loops. A missing state file is currently treated as a new installation, potentially leaving an older Issue behind.
-
-**Not yet implemented/verified:** recovering when the Issue is deleted while local state remains. The intended later behavior is to confirm a genuine missing mailbox, preserve `ClientID`, create a replacement Issue, save the new `IssueNumber`, then resume. Never recreate on network failures or rate limiting.
-
-## 4. Message contract
-The project uses structured JSON encoded in GitHub Issue comments. Key message classes:
-
-| Type | Origin | Relevant fields | Meaning |
-|---|---|---|---|
-| `task` | Controller | `Type`, `TaskID`, `TargetClientID`, `Action`, `Timestamp` | Request a supported action on one client |
-| `result` | Client | `Type`, `TaskID`, `ClientID`, `Status`, `Output`, `Timestamp` | Return outcome for the same logical task |
-| `heartbeat` | Client | `Type`, `ClientID`, `Status`, `Timestamp` | Report liveness |
-
-`TaskID` is shared between task and result. GitHub's comment ID is a separate identifier used for new-message detection/deduplication. `TargetClientID` is checked by the client before accepting a task; per-client Issues are not a substitute for message validation.
-
-The known MVP client actions are **`ping`**, **`get_hostname`**, **`get_os`**, and **`get_user`**. Unsupported actions return an error. The MVP is **not** an unrestricted shell executor.
-
-## 5. Historical Go implementation map
-These names were used in the project discussions; inspect the live code to verify them:
-
-| File | Main responsibilities / functions |
+| Directory | Responsibility |
 |---|---|
-| `main.go` | `main()` mode selection; `runClient()`, `runController()`, `discoverClients()`, `runCommandMenu()`, `waitForResult()` |
-| `client.go` | Client runtime, `heartbeatLoop()`, `pollTasks()`, `handleTask()` |
-| `state.go` | `ClientState`, `getStatePath()`, `loadState()`, `saveState()` |
-| `github.go` | `createIssue()`, `getIssue()`, `listIssues()`, `listComments()`, `createComment()` |
-| `messages.go` | `GundoMessage` helpers, task-ID creation, message parsing |
-| `models.go` | GitHub request/response structs and/or shared models |
-| `poller.go` | Older generic `pollComments()` experiment; reported as unused in the active MVP path |
-| `message_test.go`, `client_test.go` | Existing test coverage discussed for messages/client behavior |
+| `...` | |
+| `...` | |
+| `...` | |
 
-The role directories now use importable package names (`agent` and `controller`). The root `main` package dispatches roles directly in one executable, so deployment does not require sibling binaries.
+---
 
-## 6. Heartbeat, discovery, and result waiting
-- Client heartbeats were sent **immediately and then approximately every 2 minutes**.
-- `discoverClients()` listed GitHub Issues with the client title prefix, located the latest matching heartbeat, and determined `ONLINE` if less than roughly **6 minutes** old.
-- `pollTasks()` historically polled about every **10 seconds**; `waitForResult()` checked for the matching `TaskID` about every **5 seconds**.
-- The terminal controller could select a client, choose a predefined diagnostic action, post a task, then display the matching result.
-- The controller's displayed online state was a **snapshot**; a blocking terminal prompt did not continuously refresh it.
+## Core Components
 
-These timing values describe the last discussed implementation, not promised configuration defaults.
+<!--
+Introduce the major components that make up the application.
 
-**Current polling implementation (Phase 2, October 2026):** `pollTasks()` performs a full paginated startup read to establish its baseline, then uses GitHub `since` filtering. A `commentCheckpoint` stores the highest seen comment ID and its GitHub `created_at`; requests start one second before that timestamp, and the ID check filters repeated comments. Empty mailboxes remain unfiltered until their first comment. Every matching page must succeed, with valid creation metadata for new IDs, before retrieval progress advances. Polling intervals and diagnostic actions are unchanged.
+Explain how responsibilities are divided and the reasoning
+behind those boundaries.
+-->
 
-The controller retains a separate bookmark and latest valid heartbeat for each discovery mailbox across menu refreshes, recalculating heartbeat age even when no new heartbeat arrives. Each result wait starts from the ID and timestamp returned when its task comment was posted, then polls independently. Checkpoints are in memory only; client state still contains only ClientID and IssueNumber. Failed result POSTs retain their existing logging behavior; durable delivery and retries are separate work.
+<p align="center">
+  <img src="./assets/components.svg" width="900"
+       alt="Gundo component diagram">
+</p>
 
-## 7. Proven MVP milestone
-The team verified a **controller running on macOS and a Go client running on a separate physical Windows computer**. The Windows client maintained its own state and GitHub credential; the Mac controller independently discovered the client's Issue, tasked its fixed diagnostic actions, and received correlated results. Restart persistence and the basic heartbeat path were also tested.
+<p align="center">
+  <sub>Figure 2 — Component Architecture</sub>
+</p>
 
-This confirms a functional **terminal-operated MVP**, not production readiness, comprehensive resilience, or a verified completed web dashboard.
+### [Component Name]
 
-## 8. Known API issue and next architecture work
-A live investigation found `listComments()` returning exactly **30 comments** from an Issue, falsely marking a client offline because newer heartbeats were not retrieved. Changing the request to `?per_page=100` restored operation, but **only postpones the same bug to comment #101**.
+<!--
+For each component, explain:
+- What is its purpose?
+- What responsibilities does it own?
+- What are its dependencies?
+- What falls outside its responsibilities?
+- Where is its implementation located?
+-->
 
-Correctness and efficiency are separate:
+**Source:** [`directory/`](../directory/)
 
-1. **Pagination (implemented):** follow GitHub's `Link: ... rel="next"` response headers to retrieve all relevant pages when needed. This prevents truncation; failed reads do not return partial success.
-2. **Incremental retrieval (implemented):** use independent comment-ID/creation-time bookmarks and overlapping `since` queries. Existing IDs are ignored even if returned again; the current message workflow is append-only. Startup, checkpoint persistence, and durable result delivery are not redesigned by this phase.
-3. **Conditional requests (pending approval):** use `ETag` / `If-None-Match` for stable request URLs where appropriate; handle HTTP `304` without decoding a comment body.
-4. **Rate-limit resilience (pending approval):** inspect rate-limit and retry headers, distinguish primary and secondary limits, and back off correctly rather than spinning or silently losing messages.
+### [Component Name]
 
-`listComments()` was used by **client task polling**, **controller heartbeat discovery**, and **result waiting**, so changes must preserve all three flows. `listIssues()` also historically used a single `per_page=100` request and needs a separate pagination review.
+**Source:** [`directory/`](../directory/)
 
-**Important:** pagination does not make rate limiting disappear. Re-fetching 1,000 historical comments every 10 seconds would consume many requests even with correct paging. Avoid that through incremental/conditional polling.
+### [Component Name]
 
-## 9. Credentials and deployment
+**Source:** [`directory/`](../directory/)
 
-`shared/config.go` defines the build-time mailbox repository as `owner/repository`.
-The checked-in value is a placeholder; configure it before building both modes.
-Client state is not repository-scoped, so changing this setting does not migrate
-an existing client's mailbox.
+---
 
-Gundo supports build-time credential embedding. `build.sh` reads `GITHUB_TOKEN`
-from an ignored local `.env` file and passes it to Go's linker as
-`gundo/shared.embeddedGitHubToken`. The running executable does not read system
-environment variables or `.env` files.
+## Data Model
 
-Before starting either mode, `InitializeGitHubToken()` trims and validates the
-embedded value, performs read-only identity and Issues validation, and copies it
-into the private process-wide `githubToken` variable. A missing, malformed, or
-rejected credential stops startup before background goroutines begin. Read
-validation does not certify write permissions.
+### How does Gundo represent information?
 
-The token is contained in the executable and private process memory, not in
-`state.json` or the OS credential store. Protect build machines and distributed
-binaries accordingly. Token rotation requires rebuilding and replacing the
-executables. A future GitHub App or hosted credential service is not an MVP
-dependency.
+<!--
+Introduce the data modeling approach.
 
+Explain:
+- The purpose of the shared data structures.
+- The distinction between internal and external data models.
+- The reasoning behind the current data representation.
+- Which components own particular data.
+-->
 
-### Operator console (November 2026)
+<p align="center">
+  <img src="./assets/data-model.svg" width="800"
+       alt="Gundo data model diagram">
+</p>
 
-`console.go` owns terminal selection, colors, labels and safe output rendering;
-`main.go` still coordinates discovery, task submission and result waiting.
-`promptui` provides arrow-key selection with a numbered noninteractive fallback.
-The controller maintains Online/Offline snapshots, shows all agents by default,
-and offers explicit refresh/visibility choices. Transport checkpoints are
-unchanged. Waiting is synchronous with static text; spinners/cancellation remain
-future work. The live source also includes custom-command and shutdown menu
-paths, unlike the older four-diagnostic description above; this console change
-preserves those existing paths rather than adding execution capabilities.
+<p align="center">
+  <sub>Figure 3 — Data Model</sub>
+</p>
 
+### Core Data Structures
 
-### Package split, durable client checkpoint, and shutdown signaling (December 2026)
+| Structure | Purpose | Source |
+|---|---|---|
+| `...` | | |
+| `...` | | |
+| `...` | | |
 
-The Go code is organized into `shared/` (GitHub transport, models, messages,
-comment checkpoints, credentials, config), `agent/` (`package agent`: client
-runtime, atomic `state.json` persistence, task polling, signal handling),
-`controller/` (`package controller`: discovery, operator console, command menu,
-result polling), and root `main.go` (the only executable entrypoint). The root
-binary initializes the build-embedded token and dispatches `client` or
-`controller` directly in process, with no sibling executables.
+<!--
+Explain significant modeling decisions.
 
-`ClientState` now persists `LastCommentID`, `LastCommentAt`, and
-`HasCheckpoint` so restarted agents resume from their saved bookmark and receive
-tasks posted while shut down. When a `"shutdown"` task runs, the agent saves the
-bookmark at that task before posting its result, cancels the heartbeat loop,
-posts a `Status: "offline"` heartbeat (4s timeout), and then triggers OS
-shutdown; OS exit/shutdown signals (`os.Interrupt`, `syscall.SIGTERM`, including
-Windows `CTRL_CLOSE_EVENT`/`CTRL_LOGOFF_EVENT`/`CTRL_SHUTDOWN_EVENT`) trigger
-the same bounded `"offline"` heartbeat. `discoverClientsFromIssues()` checks
-the latest heartbeat `Status` to mark explicit `"offline"` agents offline
-immediately while retaining the 6-minute `offlineThreshold` fallback for abrupt
-disconnects, and `runCommandMenu()` returns to discovery after `"shutdown"`
-succeeds.
+Avoid copying entire Go structs into the documentation.
+Link to the source code for implementation details.
+-->
+
+---
+
+## State Management
+
+### How does Gundo manage application state?
+
+<!--
+Explain the distinction between persistent and temporary state.
+
+Cover:
+- What information is considered application state?
+- Which components own that information?
+- What information is sensitive?
+- What assumptions exist around state ownership?
+-->
+
+### Persistent State
+
+<!--
+Explain the purpose of persistent application data
+and its associated security considerations.
+-->
+
+### In-Memory State
+
+<!--
+Explain what information exists temporarily
+during the application's lifetime.
+-->
+
+### State Ownership
+
+| State | Owner | Persistence | Sensitivity |
+|---|---|---|---|
+| | | | |
+| | | | |
+| | | | |
+
+> [!NOTE]
+> Document any important constraints associated with state
+> ownership or data integrity.
+
+---
+
+## Security Considerations
+
+### What are Gundo's trust boundaries?
+
+<!--
+Introduce the security assumptions of the architecture.
+
+Discuss the risks associated with external dependencies,
+sensitive information, and third-party services.
+-->
+
+<p align="center">
+  <img src="./assets/trust-boundaries.svg" width="900"
+       alt="Gundo trust boundary diagram">
+</p>
+
+<p align="center">
+  <sub>Figure 4 — Trust Boundaries</sub>
+</p>
+
+### Credential Management
+
+<!--
+Document:
+- How credentials are handled.
+- What information is considered sensitive.
+- Credential exposure risks.
+- Existing security limitations.
+
+Never include real credentials.
+-->
+
+### Third-Party Dependencies
+
+<!--
+Discuss:
+- External trust assumptions.
+- Third-party access to stored information.
+- Data privacy and retention.
+- Dependency availability.
+-->
+
+### Security Risks
+
+| Risk | Potential Impact | Current Mitigation |
+|---|---|---|
+| Credential Exposure | | |
+| Unauthorized Access | | |
+| Data Exposure | | |
+| Dependency Compromise | | |
+
+> [!WARNING]
+> Document any significant unresolved security risks or
+> assumptions that users and contributors should understand.
+
+---
+
+## Architectural Limitations
+
+<!--
+Document verified limitations of the current architecture.
+
+Focus on architectural constraints rather than individual
+bugs, feature requests, or future development plans.
+-->
+
+| Limitation | Impact |
+|---|---|
+| | |
+| | |
+| | |
+
+<!--
+Link relevant GitHub Issues where appropriate.
+-->
+
+---
+
+## Design Decisions
+
+<!--
+Briefly introduce the major architectural decisions.
+
+Keep detailed alternatives, historical reasoning,
+and trade-offs in DECISIONS.md.
+-->
+
+| Decision | Rationale |
+|---|---|
+| Go as the implementation language | |
+| Package organization | |
+| Data modeling approach | |
+| External dependencies | |
+
+For a deeper explanation of the engineering decisions,
+alternatives considered, and associated trade-offs, see
+[Design Decisions](DECISIONS.md).
