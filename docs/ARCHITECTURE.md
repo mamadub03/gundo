@@ -2,8 +2,8 @@
 
 # Gundo Architecture
 
-A technical overview of Gundo's software architecture, component
-responsibilities, data models, and underlying design decisions.
+An overview of Gundo's architecture, component responsibilities,
+application lifecycle, and underlying engineering decisions.
 
 [**README**](../README.md) &nbsp;·&nbsp;
 [**Getting Started**](GETTING_STARTED.md) &nbsp;·&nbsp;
@@ -11,17 +11,18 @@ responsibilities, data models, and underlying design decisions.
 
 </div>
 
----
-
 ## Table of Contents
 
 - [Architecture Overview](#architecture-overview)
-- [Project Structure](#project-structure)
+- [Design Principles](#design-principles)
 - [Core Components](#core-components)
 - [Data Model](#data-model)
+- [Runtime Behavior](#runtime-behavior)
 - [State Management](#state-management)
+- [Error Handling](#error-handling)
 - [Security Considerations](#security-considerations)
 - [Architectural Limitations](#architectural-limitations)
+- [Project Structure](#project-structure)
 - [Design Decisions](#design-decisions)
 
 ---
@@ -31,119 +32,167 @@ responsibilities, data models, and underlying design decisions.
 ### How is Gundo structured?
 
 <!--
-Introduce the architecture in 2-3 short paragraphs.
+Introduce Gundo's overall architecture.
 
-Cover:
-- The overall architectural pattern.
-- The major software components.
-- The external dependencies.
-- The boundaries of the system.
-- The overarching design philosophy.
+- What architectural pattern does Gundo follow?
+- What are the major components?
+- What external services does Gundo depend on?
+- What are the boundaries of the system?
 
-Keep this high-level. Assume the reader has already read the README.
+Keep this to 2-3 short paragraphs.
+Assume the reader has already read the README.
 -->
 
+Gundo follows an asynchronous, polling-based architecture that uses GitHub Issues as an intermediary between the controller and its agents.
+
+Each standalone GitHub issue thread represents one agent. All of the operations occur inside of the comment section of the the issue.
+
+Communication is asynchronous because both components operate independently of one another. Messages can be published and retrieved at different points in time without requiring both components to be available simultaneously.
+
+Communication is also indirect, as both the controller and agent interact with GitHub through the GitHub API rather than establishing a direct connection with one another. This provides the agents the capability to disguise as benign network traffic.
+
+### Modularity and Separation of Concerns
+
+Gundo's architecture is organized around three primary areas of
+responsibility: the operator interface, communication layer, and agent.
+
+- **Operator Interface:** This is the CLI that the operator uses to task and manage Gundo Agents.
+- **Communication Component:** This is the layer responsible for handling GitHub API requests to manage actions like creating and polling tasks, agent enrollment, server enrollment, etc.
+- **Agent Component:** This is the layer responsible for running on a target, receiving and executing tasks, and posting the execution results onto GitHub.
+
+This separation of concerns was a deliberate architectural decision to reduce coupling between components, allowing each to be developed, tested, and maintained with minimal impact on the others.
+
+Modularity also takes this a step further by allowing individual components to be modified or replaced without having to rewrite the rest of the application. If one decided to change to a different SaaS platform they would only need to focus on redesigning the communication component, not the whole application.
+
+From a collaborative development standpoint, this also allows contributors to focus on individual components without requiring an extensive understanding of the entire codebase.
+
+
 <p align="center">
-  <img src="./assets/system-context.svg" width="900"
-       alt="Gundo system context diagram">
+  <img src="../assets/architecture/gundo.svg"
+       alt="Gundo Architecture Overview"
+       width="900">
 </p>
 
 <p align="center">
-  <sub>Figure 1 — Gundo System Context</sub>
+  <sub><i>Figure 1 — Gundo Architecture Overview</i></sub>
 </p>
 
 <!--
-Briefly explain how to interpret the diagram.
+Explain how to interpret the diagram.
 
-Avoid repeating everything visually represented.
+Introduce any terminology or architectural concepts
+that the reader will encounter throughout this document.
 -->
 
-### Design Principles
+### How does communication work?
 
-<!--
-Explain the principles that influence the architecture.
-Only include principles demonstrated by the current codebase.
--->
+The diagram above illustrates the four stages of Gundo's
+asynchronous communication model.
 
-| Principle | Description |
-|---|---|
-| Modularity | |
-| Separation of Concerns | |
-| Maintainability | |
-| Portability | |
+1. **Task Submission** — The operator submits a task through the controller. The controller makes a POST request with a structured message in an issue comment that represents the task that is to be sent to the target. GitHub Issues serves as the intermediary between the controller and the agent.
+
+3. **Task Retrieval** — Through the agent polling system, the agent sends GET requests to check for available tasks. Since communication is asynchronous, a task may remain pending before the agent becomes aware of it. Agents poll for new tasks every 10 seconds.
+
+4. **Task Completion** — Once the agent finishes executing a task, the agent makes a POST request with a comment with the resulting information onto the GitHub Issues thread.
+
+5. **Result Retrieval** — Through the controller polling system, the controller sends GET requests to retrieve the result and presents it to the operator, completing the communication cycle. Controller polls for new tasks every 5 seconds.
+
+Because Gundo relies on polling, communication is not instantaneous. The time between task submission and result retrieval depends on polling intervals, execution time, and GitHub API availability.
 
 ---
+## Design Principles
 
-## Project Structure
-
-### How is the codebase organized?
-
-<!--
-Introduce the repository's organization.
-
-Explain the reasoning behind the package structure and
-how contributors should navigate the codebase.
--->
-
-```text
-gundo/
-├── ...
-├── ...
-├── ...
-└── ...
-```
+### Portability
 
 <!--
-Include only architecturally relevant directories.
-Avoid listing every individual source file.
+- Why was cross-platform compatibility important?
+- How did Go contribute to portability?
+- What are the benefits of compiling to native executables?
+- Which operating systems have actually been tested?
+- What platform-specific limitations currently exist?
+
+Keep the language comparison and development story for the blog.
 -->
 
-| Directory | Responsibility |
-|---|---|
-| `...` | |
-| `...` | |
-| `...` | |
+### Maintainability
+
+<!--
+- What made Go a suitable language for a student-led project?
+- How does static typing help during development?
+- How much of the project relies on Go's standard library?
+- What makes the codebase easier for new contributors to understand?
+
+Avoid repeating the modularity and separation of concerns discussion.
+-->
 
 ---
 
 ## Core Components
 
-<!--
-Introduce the major components that make up the application.
+### What makes up Gundo?
 
-Explain how responsibilities are divided and the reasoning
-behind those boundaries.
+<!--
+Briefly introduce the major components of the architecture.
+
+The overview explained the big picture. This section should
+explain what each component is responsible for.
 -->
 
 <p align="center">
-  <img src="./assets/components.svg" width="900"
-       alt="Gundo component diagram">
+  <img src="../assets/architecture/components.svg"
+       alt="Gundo Component Architecture"
+       width="900">
 </p>
 
 <p align="center">
-  <sub>Figure 2 — Component Architecture</sub>
+  <sub><i>Figure 2 — Component Architecture</i></sub>
 </p>
 
-### [Component Name]
+### Operator Interface
 
 <!--
-For each component, explain:
-- What is its purpose?
-- What responsibilities does it own?
-- What are its dependencies?
-- What falls outside its responsibilities?
-- Where is its implementation located?
+- What is the operator interface?
+- What information does it present?
+- What responsibilities belong to the interface?
+- What responsibilities belong elsewhere?
 -->
 
-**Source:** [`directory/`](../directory/)
+**Source:** [`controller/`](../controller/)
 
-### [Component Name]
+### Communication Layer
 
-**Source:** [`directory/`](../directory/)
+<!--
+- What responsibility does this layer represent?
+- What external dependencies exist?
+- What assumptions does the application make about those dependencies?
+- What responsibilities fall outside this layer?
+-->
 
-### [Component Name]
+**Source:** <!-- Link relevant package -->
 
-**Source:** [`directory/`](../directory/)
+### Agent
+
+<!--
+- What is the agent's role within the overall architecture?
+- What information does it own?
+- What platform-specific dependencies exist?
+- What are its responsibility boundaries?
+-->
+
+**Source:** <!-- Link relevant package -->
+
+### Shared Packages
+
+<!--
+- What functionality is shared across the application?
+- Why is this functionality centralized?
+- What duplication does this prevent?
+
+Clarify the distinction between a shared package and an
+independent architectural component.
+-->
+
+**Source:** [`shared/`](../shared/)
 
 ---
 
@@ -152,80 +201,349 @@ For each component, explain:
 ### How does Gundo represent information?
 
 <!--
-Introduce the data modeling approach.
+Introduce the application's approach to data modeling.
 
-Explain:
-- The purpose of the shared data structures.
-- The distinction between internal and external data models.
-- The reasoning behind the current data representation.
-- Which components own particular data.
+- Why does Gundo use Go structs?
+- What role does JSON play?
+- What is the difference between internal application
+  models and external API models?
+- Why are certain structures shared?
 -->
 
 <p align="center">
-  <img src="./assets/data-model.svg" width="800"
-       alt="Gundo data model diagram">
+  <img src="../assets/architecture/data-model.svg"
+       alt="Gundo Data Model"
+       width="850">
 </p>
 
 <p align="center">
-  <sub>Figure 3 — Data Model</sub>
+  <sub><i>Figure 3 — Data Model</i></sub>
 </p>
 
 ### Core Data Structures
+
+<!--
+Document the important structures without copying
+entire Go structs into the documentation.
+-->
 
 | Structure | Purpose | Source |
 |---|---|---|
 | `...` | | |
 | `...` | | |
 | `...` | | |
+| `...` | | |
+
+### Internal and External Models
 
 <!--
-Explain significant modeling decisions.
+Explain the distinction between data defined by Gundo
+and data defined by third-party APIs.
 
-Avoid copying entire Go structs into the documentation.
-Link to the source code for implementation details.
+Discuss why these models are represented separately
+where applicable.
+-->
+
+### Data Validation
+
+<!--
+- What information is considered valid?
+- How is incomplete or malformed information represented?
+- What assumptions are made about external data?
+- What validation limitations currently exist?
 -->
 
 ---
 
-## State Management
+## Application Lifecycle
 
-### How does Gundo manage application state?
+### What happens when Gundo starts?
 
 <!--
-Explain the distinction between persistent and temporary state.
+Introduce the application lifecycle.
 
-Cover:
-- What information is considered application state?
-- Which components own that information?
-- What information is sensitive?
-- What assumptions exist around state ownership?
+Explain the distinction between initialization,
+normal operation, and termination.
+
+Describe what successful initialization means from
+a user's perspective.
+-->
+
+### Enrollment and Identity
+
+<!--
+- What does enrollment mean within Gundo?
+- What is the purpose of an application identity?
+- What distinguishes an enrolled installation from a new one?
+- What identity assumptions exist?
+- What are the security implications of duplicate identities?
+
+Keep persistence details in State Management.
+-->
+
+### Runtime Behavior
+
+<!--
+Describe what normal operation looks like.
+
+- What information is visible to the user?
+- What application status information is available?
+- What information may become outdated?
+- What assumptions should users avoid making?
+-->
+
+### Shutdown and Termination
+
+<!--
+Explain the difference between:
+- Normal application shutdown.
+- Unexpected termination.
+- Loss of external service availability.
+
+Describe the user-visible implications of each.
+-->
+
+### What happens after a restart?
+
+<!--
+Explain what information remains available to the
+application after restarting.
+
+Reference State Management for storage details.
+-->
+
+---
+## Polling and API Considerations
+
+### What is polling?
+
+<!--
+Introduce polling and explain why data freshness matters
+in applications that periodically request information.
+-->
+
+### HTTP Requests
+
+| HTTP Method | Purpose |
+|---|---|
+| GET | Retrieves information from a resource. |
+| POST | Submits information to a resource. |
+
+### Pagination
+
+<!--
+Explain pagination, dataset completeness, and the
+limitations introduced by paginated API responses.
+-->
+
+### Conditional Requests
+
+<!--
+Introduce ETags, conditional requests, and HTTP 304
+responses at a conceptual level.
+-->
+
+### API Rate Limits
+
+<!--
+Explain the restrictions imposed by external APIs
+and their impact on application availability.
+-->
+
+---
+
+### Performance and Optimization History
+
+<!--
+Introduce the engineering challenges encountered
+throughout development.
+
+Explain why performance became an important
+architectural consideration.
+-->
+
+#### Initial Implementation
+
+<!--
+Describe the original design assumptions.
+
+- What assumptions were made during development?
+- What limitations became apparent during testing?
+- What did the original design teach us?
+-->
+
+#### Engineering Challenges
+
+<!--
+Discuss the general challenges associated with:
+
+- Growing datasets.
+- Redundant processing.
+- External API restrictions.
+- Resource consumption.
+- Data consistency.
+-->
+
+#### Evolution of the Design
+
+<!--
+Document significant architectural revisions in
+chronological order.
+
+Explain the problem that motivated each revision,
+the engineering lessons learned, and any remaining
+limitations.
+-->
+
+| Revision | Original Problem | Design Rationale | Trade-offs |
+|---|---|---|---|
+| Initial MVP | | | |
+| Revision 1 | | | |
+| Revision 2 | | | |
+| Current Implementation | | | |
+
+#### Complexity Analysis
+
+<!--
+Explain the distinction between computational
+complexity and network performance.
+
+Define the variables used in the analysis and
+distinguish theoretical complexity from measured
+performance.
+-->
+
+#### Testing and Evaluation
+
+<!--
+Document the methodology behind historical
+performance measurements.
+
+Include:
+- Testing environment.
+- Dataset characteristics.
+- Measurement methodology.
+- Assumptions and limitations.
+- Sources of measurement uncertainty.
+
+Clearly distinguish measured results from estimates.
+-->
+
+#### Lessons Learned
+
+<!--
+Summarize the engineering lessons gained throughout
+development and the trade-offs that remain.
+-->
+---
+
+## State Management
+
+### How does Gundo maintain state?
+
+<!--
+Explain what state means within the application
+and why certain information needs to be retained.
 -->
 
 ### Persistent State
 
 <!--
-Explain the purpose of persistent application data
-and its associated security considerations.
+- What information exists beyond the application's lifetime?
+- Why does that information need to persist?
+- Who owns that information?
+- What security considerations surround its storage?
 -->
 
 ### In-Memory State
 
 <!--
-Explain what information exists temporarily
-during the application's lifetime.
+- What information exists temporarily?
+- What information is lost when the application exits?
+- Why is certain information not stored permanently?
 -->
 
 ### State Ownership
 
-| State | Owner | Persistence | Sensitivity |
+| State | Owner | Storage | Persistence |
 |---|---|---|---|
 | | | | |
 | | | | |
 | | | | |
 
+### How is application status represented?
+
+<!--
+Explain how users should interpret application status.
+
+Distinguish confirmed information from inferred
+or potentially outdated information.
+-->
+
+<p align="center">
+  <img src="../assets/architecture/state-diagram.svg"
+       alt="Gundo Application State Diagram"
+       width="800">
+</p>
+
+<p align="center">
+  <sub><i>Figure 4 — Application State Transitions</i></sub>
+</p>
+
+| Status | Meaning | User-Visible Behavior |
+|---|---|---|
+| | | |
+| | | |
+| | | |
+
+### State Integrity
+
+<!--
+Discuss the implications of missing, corrupted,
+duplicated, or outdated state.
+
+Explain any existing limitations surrounding
+state ownership and integrity.
+-->
+
 > [!NOTE]
-> Document any important constraints associated with state
-> ownership or data integrity.
+> Document important assumptions regarding application
+> identity and persistent state.
+
+---
+
+## Error Handling
+
+### What happens when something goes wrong?
+
+<!--
+Introduce how Gundo communicates errors to users.
+
+Explain the distinction between errors that affect
+an individual operation and errors that prevent
+the application from functioning.
+-->
+
+### Failure Scenarios
+
+| Failure | Expected Behavior | User Impact |
+|---|---|---|
+| Invalid configuration | | |
+| Invalid credentials | | |
+| Malformed data | | |
+| Missing application state | | |
+| External API unavailable | | |
+| API rate limit exceeded | | |
+| Unexpected termination | | |
+
+### Error Reporting
+
+<!--
+- How are errors presented to the user?
+- What diagnostic information is available?
+- How is sensitive information handled in error messages?
+- What limitations currently exist in error reporting?
+-->
 
 ---
 
@@ -234,95 +552,141 @@ during the application's lifetime.
 ### What are Gundo's trust boundaries?
 
 <!--
-Introduce the security assumptions of the architecture.
+Explain the security assumptions surrounding Gundo.
 
-Discuss the risks associated with external dependencies,
-sensitive information, and third-party services.
+Identify which parts of the application are controlled
+locally and which depend on external services.
 -->
 
 <p align="center">
-  <img src="./assets/trust-boundaries.svg" width="900"
-       alt="Gundo trust boundary diagram">
+  <img src="../assets/architecture/trust-boundaries.svg"
+       alt="Gundo Trust Boundaries"
+       width="900">
 </p>
 
 <p align="center">
-  <sub>Figure 4 — Trust Boundaries</sub>
+  <sub><i>Figure 5 — Trust Boundaries</i></sub>
 </p>
 
 ### Credential Management
 
 <!--
-Document:
-- How credentials are handled.
-- What information is considered sensitive.
-- Credential exposure risks.
-- Existing security limitations.
+- What credentials does Gundo depend on?
+- How are credentials handled?
+- What exposure risks exist?
+- What are the limitations of the current approach?
 
-Never include real credentials.
+Never include actual credentials.
+
+Explicitly document any risks associated with
+embedding credentials in compiled executables.
+-->
+
+### Data Confidentiality
+
+<!--
+- What information should be considered sensitive?
+- Who may have access to that information?
+- What information is retained by third-party services?
+- What privacy assumptions should users avoid making?
 -->
 
 ### Third-Party Dependencies
 
 <!--
-Discuss:
-- External trust assumptions.
-- Third-party access to stored information.
-- Data privacy and retention.
-- Dependency availability.
+Discuss the implications of relying on external services.
+
+Consider availability, access control, data retention,
+and changes to third-party policies.
 -->
 
 ### Security Risks
 
-| Risk | Potential Impact | Current Mitigation |
+| Risk | Potential Impact | Existing Mitigation |
 |---|---|---|
-| Credential Exposure | | |
-| Unauthorized Access | | |
-| Data Exposure | | |
-| Dependency Compromise | | |
+| Credential exposure | | |
+| Unauthorized access | | |
+| Sensitive data exposure | | |
+| State manipulation | | |
+| Dependency compromise | | |
 
 > [!WARNING]
-> Document any significant unresolved security risks or
-> assumptions that users and contributors should understand.
+> Document unresolved security risks and assumptions
+> that users and contributors should understand.
 
 ---
 
 ## Architectural Limitations
 
-<!--
-Document verified limitations of the current architecture.
+### What are Gundo's current limitations?
 
-Focus on architectural constraints rather than individual
-bugs, feature requests, or future development plans.
+<!--
+Document verified architectural constraints.
+
+Explain the practical impact of each limitation
+without turning this section into a roadmap.
 -->
 
-| Limitation | Impact |
-|---|---|
-| | |
-| | |
-| | |
+| Limitation | Description | Impact |
+|---|---|---|
+| External service dependency | | |
+| API restrictions | | |
+| Data freshness | | |
+| Platform compatibility | | |
+| Credential management | | |
 
 <!--
 Link relevant GitHub Issues where appropriate.
+
+Remove any limitations that do not apply to
+the current implementation.
 -->
 
 ---
 
-## Design Decisions
+## Project Structure
+
+### How is the codebase organized?
 
 <!--
-Briefly introduce the major architectural decisions.
+Help developers navigate the repository.
 
-Keep detailed alternatives, historical reasoning,
-and trade-offs in DECISIONS.md.
+Keep the directory tree limited to architecturally
+significant packages and files.
 -->
 
-| Decision | Rationale |
-|---|---|
-| Go as the implementation language | |
-| Package organization | |
-| Data modeling approach | |
-| External dependencies | |
+```text
+gundo/
+├── assets/
+│   └── architecture/
+├── controller/
+├── docs/
+├── shared/
+├── ...
+└── README.md
+```
 
-For a deeper explanation of the engineering decisions,
-alternatives considered, and associated trade-offs, see
-[Design Decisions](DECISIONS.md).
+### Package Responsibilities
+
+| Package | Responsibility |
+|---|---|
+| [`controller/`](../controller/) | |
+| [`shared/`](../shared/) | |
+| [`...`](../) | |
+
+<!--
+Verify all package names against the repository.
+
+Avoid repeating the full Core Components section.
+This should serve as a quick navigation reference.
+-->
+
+---
+
+<div align="center">
+
+[**Back to Top**](#gundo-architecture) &nbsp;·&nbsp;
+[**README**](../README.md) &nbsp;·&nbsp;
+[**Getting Started**](GETTING_STARTED.md)
+
+</div>
