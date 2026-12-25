@@ -22,7 +22,7 @@ Gundo is a command-and-control (C2) framework that uses GitHub Issues to mask re
 [MITRE ATT&CK's T1102 Web Service Technique](https://attack.mitre.org/techniques/T1102/) has a couple examples of this technique used in the wild by APTs. Highly recommend checking this out as it will provide better context as to how Gundo works.
 
 > [!IMPORTANT]
-> This tool is a proof-of-concept designed and developed for security research and defensive analysis, demonstrating the feasibility of SaaS platforms like GitHub as a C2 channel. Gundo is intended exclusively for authorized red teaming, adversary emulation, educational environments, and controlled security assessments. As permitted under GitHub's Acceptable Use Policy regarding dual-use research content, the maintainers bear no responsibility for any damages or unauthorized use arising from this tool.Users are responsible for obtaining proper authorization before deployment and complying with applicable laws and third-party service policies.
+> This tool is a proof-of-concept designed and developed for security research and defensive analysis, demonstrating the feasibility of SaaS platforms like GitHub as a C2 channel. Gundo is intended exclusively for authorized red teaming, adversary emulation, educational environments, and controlled security assessments. As permitted under GitHub's Acceptable Use Policy regarding dual-use research content, the maintainers bear no responsibility for any damages or unauthorized use arising from this tool. Users are responsible for obtaining proper authorization before deployment and complying with applicable laws and third-party service policies.
 
 
 ### Why Gundo?
@@ -31,7 +31,7 @@ Traditional C2 frameworks often rely on agents communicating directly with dedic
 
 However, these redirectors come with the challenge of managing and setting up the infrastructure which can become a hassle. Throw in the glaringly obvious malice behind newly created redirector infrastructure and detection becomes rather trivial for defenders. These connections can expose C2 infrastructure and provide defenders with identifiable network activity to investigate or block.
 
-Gundo takes a different approach by routing C2 communication through GitHub Issues via the GitHub API. That way compromised endpoints only see communication from their machine to GitHub; not from their machine to a malicious redirector or their machine to the operator server.
+Gundo takes a different approach by routing C2 communication through GitHub Issues via the GitHub API. This approach lifts the responsibility of infrastructure managment from the operator to the API and compromised endpoints only see communication from their machine to GitHub; not from their machine to a malicious redirector or their machine to the operator server.
 
 This provides red team operators with an alternative communication channel for authorized engagements while maintaining the ability to issue commands, manage agents, and retrieve results like a traditional C2.
 
@@ -55,9 +55,9 @@ This provides red team operators with an alternative communication channel for a
 | Mode | Where to run it | What it does |
 |:---|:---|:---|
 | `controller` | On the operator's machine | Lists agents, submits tasks, and displays results. |
-| `agent` | On the target machine | Creates its mailbox, checks for tasks, runs tasks, and returns results. |
+| `client` | On the target machine | Creates its mailbox, checks for tasks, runs tasks, and returns results. |
 
-Both the `controller` and `agent` must use the same GitHub repository and the same build-time token.
+Both the `controller` and `client` must use the same GitHub repository and the same build-time token.
 
 ### Step 1: Prepare GitHub
 
@@ -146,15 +146,15 @@ Build or copy the matching platform binaries, then run:
 On the agent platform, use the matching launcher name:
 
 ```sh
-./gundo-macos-arm64 agent
+./gundo-macos-arm64 client
 ```
 
-Use `./gundo-macos-amd64 agent` or `./gundo-linux-amd64 agent` for those targets.
+Use `./gundo-macos-amd64 client` or `./gundo-linux-amd64 client` for those targets.
 
 Windows:
 
 ```powershell
-.\gundo.exe agent
+.\gundo.exe client
 ```
 
 On first launch, the agent creates its GitHub Issue mailbox and local identity file.
@@ -174,8 +174,8 @@ Start the role you need from the configured executable:
 
 | Machine OS | Controller machine | Agent machine |
 |:---|:---|:---|
-| macOS or Linux | `./gundo-macos-arm64 controller` | `./gundo-macos-arm64 agent` |
-| Windows (PowerShell) | `.\gundo.exe controller` | `.\gundo.exe agent` |
+| macOS or Linux | `./gundo-macos-arm64 controller` | `./gundo-macos-arm64 client` |
+| Windows (PowerShell) | `.\gundo.exe controller` | `.\gundo.exe client` |
 
 If a token expires or needs replacement, rebuild the executable with the replacement token and restart the controller or agent.
 
