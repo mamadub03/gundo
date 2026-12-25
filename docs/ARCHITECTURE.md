@@ -165,7 +165,7 @@ Shared Go packages centralize credentials, GitHub transport, message structures,
 
 ### Controller
 
-The controller is the operator-facing process. It discovers agent mailboxes, displays online and offline agents, posts tasks, waits for matching results, and presents output in the terminal.
+The controller is the operator-facing process. This is equivalent to what has been referred to as the "Operator Interface" throughout the documentation. It discovers agent mailboxes, displays online and offline agents, posts tasks, waits for matching results, and presents output in the terminal.
 
 The controller does not execute tasks or maintain agent local state.
 
@@ -217,15 +217,15 @@ Discovery runs when the operator selects **Refresh agents**. Results are polled 
 
 #### Operator Interface
 
-The controller terminal supports interactive navigation and a plain numbered interface.
+The controller terminal supports interactive navigation and a plain numbered interface. This menu can be extended and tweaked by a developer.
 
-The operator can:
+The operator can currently:
 
 - Refresh agent discovery
 - Show or hide offline agents
 - Ping an agent
 - Read hostname, OS, or username
-- Submit a custom command
+- Submit a custom command (Custom commands use `/bin/sh -c` on macOS/Linux and `powershell.exe -Command` on Windows.)
 - Request shutdown
 - View task status and returned output
 
@@ -362,7 +362,7 @@ flowchart TB
 
 On first run, the agent generates a UUID, creates a dedicated GitHub Issue named `Gundo Client - <UUID>`, and saves its identity and mailbox Issue number to `state.json`.
 
-Later runs load that state and resume from the saved comment checkpoint instead of creating another mailbox.
+Later runs load that state and resume from the saved comment checkpoint instead of creating another mailbox. However, if the state file is missing, a new mailbox will be created.
 
 #### Responsibilities
 
@@ -376,32 +376,6 @@ Later runs load that state and resume from the saved comment checkpoint instead 
 | Result Posting | Posts one or more result chunks back to the mailbox | `agent/agent.go` |
 | Lifecycle | Coordinates cancellation, offline heartbeat, checkpoint persistence, and shutdown | `agent/startup.go` |
 
-Supported actions are:
-
-- `ping`
-- `get_hostname`
-- `get_os`
-- `get_user`
-- `custom`
-- `shutdown`
-
-Custom commands use `/bin/sh -c` on macOS/Linux and `powershell.exe -Command` on Windows. Shutdown behavior differs by operating system and occurs after state and result handling.
-
-#### Platform Considerations
-
-On macOS/Linux:
-
-- Custom commands use `sh`
-- Shutdown uses `shutdown -h now`
-- State uses the OS user config directory
-
-On Windows:
-
-- Custom commands use PowerShell
-- Shutdown uses `shutdown /s /t 0`
-- State uses `%APPDATA%`
-
-Polling, heartbeat behavior, message formats, and GitHub transport are shared across platforms.
 
 <details>
 <summary><b>View Agent Screenshot</b></summary>
@@ -414,15 +388,12 @@ Polling, heartbeat behavior, message formats, and GitHub transport are shared ac
 
 </details>
 
-For more information, see State Management.
-
-**Source:** `agent/`
 
 ---
 
 ### Shared Packages
 
-Several parts of Gundo rely on shared data structures and functionality. Centralizing these definitions keeps controller and agent behavior consistent.
+Several parts of Gundo rely on shared data structures and functionality. Centralizing these definitions keeps controller and agent behavior clean and consistent.
 
 #### Shared Functionality
 
