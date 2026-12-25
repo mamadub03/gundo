@@ -163,27 +163,6 @@ Shared Go packages centralize credentials, GitHub transport, message structures,
 
 ---
 
-### System Architecture
-
-```mermaid
-flowchart LR
-    Operator["Operator"]
-    TargetUser["Authorized target user"]
-    Build["Developer build environment"]
-    GitHub["GitHub API and Issues"]
-    Gundo["Gundo single executable"]
-
-    Build -->|"Reads .env and embeds token"| Gundo
-    Operator -->|"gundo controller"| Gundo
-    TargetUser -->|"gundo client"| Gundo
-    Gundo -->|"HTTPS bearer requests"| GitHub
-    GitHub -->|"Tasks, heartbeats, and results"| Gundo
-```
-
-The same executable contains both roles and dispatches based on `controller`, `client`, or `agent`.
-
----
-
 ### Controller
 
 The controller is the operator-facing process. It discovers agent mailboxes, displays online and offline agents, posts tasks, waits for matching results, and presents output in the terminal.
