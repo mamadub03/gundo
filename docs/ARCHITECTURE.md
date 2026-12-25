@@ -114,6 +114,8 @@ Because Gundo relies on polling, communication is not instantaneous. The time be
 Keep the language comparison and development story for the blog.
 -->
 
+One of the primary reasons GoLang was chosen for this tool was it's compatibility across different platforms. Go compiler provides compiling support for many operating systems including Linux, Windows, and macOS. Gundo has been tested across Linux, Windows, and macOS systems successfully. Using a compiled language like Go allows the agent binary to run without prerequisites that could be needed by other languages like Python. It also helps maintain operational security of the agent making it harder to reverse and understand what is going on.
+
 ### Maintainability
 
 <!--
@@ -125,74 +127,338 @@ Keep the language comparison and development story for the blog.
 Avoid repeating the modularity and separation of concerns discussion.
 -->
 
+
+When developing Gundo we wanted a language that
+was relatively easy to pick up for developers with varying levels of
+programming experience. In fact, none of Gundo's original developers
+had prior experience with Go when development began.
+
+Go provides many of the benefits of C, such as native compilation,
+strong performance, and access to low-level system functionality,
+while reducing the complexity associated with manual memory management
+and pointer arithmetic.
+
+Go's simple syntax and static typing make it easier to read existing
+code and catch type-related errors during compilation. Built-in tools
+like `gofmt` also help maintain a consistent coding style across
+contributions from different developers.
+
+Much of Gundo's functionality relies on Go's standard library, including
+packages such as `net/http`, `encoding/json`, and `os`. This reduces
+the number of third-party dependencies we need to manage and makes it
+easier for new contributors to familiarize themselves with the codebase.
+
 ---
 
 ## Core Components
 
-### What makes up Gundo?
+Gundo consists of three primary components: the controller, communication layer, and agent. Each component handles a different stage of the task lifecycle.
 
-<!--
-Briefly introduce the major components of the architecture.
+Shared Go packages centralize credentials, GitHub transport, message structures, and comment checkpoints.
 
-The overview explained the big picture. This section should
-explain what each component is responsible for.
--->
+- Controller
+- Communication Layer
+- Agent
+- Shared Packages
+
+---
+
+### System Architecture
+
+```mermaid
+flowchart LR
+    Operator["Operator"]
+    TargetUser["Authorized target user"]
+    Build["Developer build environment"]
+    GitHub["GitHub API and Issues"]
+    Gundo["Gundo single executable"]
+
+    Build -->|"Reads .env and embeds token"| Gundo
+    Operator -->|"gundo controller"| Gundo
+    TargetUser -->|"gundo client"| Gundo
+    Gundo -->|"HTTPS bearer requests"| GitHub
+    GitHub -->|"Tasks, heartbeats, and results"| Gundo
+```
+
+The same executable contains both roles and dispatches based on `controller`, `client`, or `agent`.
+
+---
+
+### Controller
+
+The controller is the operator-facing process. It discovers agent mailboxes, displays online and offline agents, posts tasks, waits for matching results, and presents output in the terminal.
+
+The controller does not execute tasks or maintain agent local state.
+
+#### Component Architecture
+
+```mermaid
+flowchart TB
+    subgraph Controller["Controller Role"]
+        Entry["main.go dispatch"]
+        Console["console.go<br/>Terminal interface"]
+        Discovery["controller.go<br/>Discovery"]
+        Tasks["Task and result logic"]
+        Checkpoint["Controller comment checkpoints"]
+    end
+
+    subgraph Shared["Shared Packages"]
+        Transport["GitHub transport"]
+        Messages["Gundo messages"]
+    end
+
+    Operator["Operator"]
+    GitHub["GitHub Issues API"]
+
+    Operator -->|"Selects agents and actions"| Entry
+    Entry --> Console
+    Console --> Tasks
+    Discovery --> Transport
+    Tasks --> Transport
+    Tasks --> Messages
+    Transport -->|"HTTPS"| GitHub
+    GitHub -->|"Heartbeats and results"| Transport
+    Discovery --> Checkpoint
+    Tasks --> Checkpoint
+```
+
+#### Responsibilities
+
+| Component | Responsibility | Source |
+|---|---|---|
+| Entry Dispatch | Initializes the embedded credential and selects the controller role | `main.go` |
+| Terminal Console | Displays agents, menus, prompts, status, and result output | `controller/console.go` |
+| Agent Discovery | Finds `Gundo Client -` Issues and reads heartbeat comments | `controller/controller.go` |
+| Presence Logic | Marks agents offline after six minutes or after an explicit offline heartbeat | `controller/controller.go` |
+| Task Menu | Creates supported task messages and tracks task IDs | `controller/controller.go` |
+| Result Correlation | Matches results to task IDs and reassembles chunked output | `controller/controller.go` |
+| Comment Checkpoints | Retains independent progress per mailbox in memory | `shared/comment_polling.go` |
+
+Discovery runs when the operator selects **Refresh agents**. Results are polled every five seconds until a matching result arrives or the controller exits.
+
+#### Operator Interface
+
+The controller terminal supports interactive navigation and a plain numbered interface.
+
+The operator can:
+
+- Refresh agent discovery
+- Show or hide offline agents
+- Ping an agent
+- Read hostname, OS, or username
+- Submit a custom command
+- Request shutdown
+- View task status and returned output
+
+<details>
+<summary><b>View Controller Interface</b></summary>
 
 <p align="center">
-  <img src="../assets/architecture/components.svg"
-       alt="Gundo Component Architecture"
-       width="900">
+  <img src="../assets/architecture/controller.png"
+       alt="Controller Interface"
+       width="850">
 </p>
 
-<p align="center">
-  <sub><i>Figure 2 — Component Architecture</i></sub>
-</p>
+</details>
 
-### Operator Interface
+**Source:** `controller/`
 
-<!--
-- What is the operator interface?
-- What information does it present?
-- What responsibilities belong to the interface?
-- What responsibilities belong elsewhere?
--->
-
-**Source:** [`controller/`](../controller/)
+---
 
 ### Communication Layer
 
-<!--
-- What responsibility does this layer represent?
-- What external dependencies exist?
-- What assumptions does the application make about those dependencies?
-- What responsibilities fall outside this layer?
--->
+The communication layer connects Gundo processes to GitHub Issues. It owns HTTP requests, authentication, pagination, message posting, and API error handling.
 
-**Source:** <!-- Link relevant package -->
+GitHub acts as asynchronous transport rather than as a direct network link between the controller and agent.
+
+#### Component Architecture
+
+```mermaid
+flowchart LR
+    subgraph Gundo["Gundo Executable"]
+        Controller["Controller role"]
+        Agent["Agent role"]
+    end
+
+    subgraph Shared["Shared Communication Packages"]
+        Credential["Build-time credential"]
+        Transport["GitHub REST operations"]
+        Checkpoint["Comment checkpoints"]
+        Messages["Gundo message encoding"]
+    end
+
+    subgraph GitHub["GitHub"]
+        Issues["Repository Issues"]
+        Comments["Issue comments"]
+    end
+
+    Controller --> Credential
+    Agent --> Credential
+    Controller --> Transport
+    Agent --> Transport
+    Transport --> Checkpoint
+    Transport --> Messages
+    Transport -->|"Bearer HTTPS"| Issues
+    Transport -->|"POST and GET"| Comments
+```
+
+#### Responsibilities
+
+| Component | Responsibility | Source |
+|---|---|---|
+| Credential Initialization | Copies the build-injected token into process memory and validates identity and Issues access | `shared/credentials.go` |
+| GitHub Transport | Creates Issues, lists mailboxes/comments, and posts comments | `shared/github.go` |
+| Comment Checkpoints | Applies `since` boundaries and filters overlapping comments | `shared/comment_polling.go` |
+| Message Utilities | Generates task IDs and splits or rejoins large results | `shared/messages.go` |
+| API Models | Defines Issues, comments, API errors, and `GundoMessage` | `shared/models.go` |
+| Repository Configuration | Defines the configured GitHub owner and repository | `shared/config.go` |
+
+Comment reads request up to 100 comments per page and follow GitHub pagination links. Incremental reads use a timestamp `since` boundary with one-second overlap and a comment-ID filter.
+
+#### External Dependencies
+
+Gundo requires:
+
+- HTTPS access to `api.github.com`
+- A configured GitHub repository with Issues enabled
+- A fine-grained token with Issues read/write access
+- The token injected into the executable during build
+- The same repository and token configuration for controller and agent deployments
+
+GitHub availability, authorization policy, repository permissions, organization rules, and rate limits affect discovery and task execution.
+
+<details>
+<summary><b>View GitHub Issues Interface</b></summary>
+
+<p align="center">
+  <img src="../assets/architecture/github-issues.png"
+       alt="GitHub Issues Interface"
+       width="850">
+</p>
+
+</details>
+
+For more information, see Polling and API Considerations.
+**Source:** `shared/`
+
+---
 
 ### Agent
 
-<!--
-- What is the agent's role within the overall architecture?
-- What information does it own?
-- What platform-specific dependencies exist?
-- What are its responsibility boundaries?
--->
+The agent runs on the target machine. It maintains a persistent client identity and mailbox Issue, sends heartbeats, polls for tasks, executes supported actions, and posts results back to GitHub.
 
-**Source:** <!-- Link relevant package -->
+#### Component Architecture
+
+```mermaid
+flowchart TB
+    subgraph Agent["Agent Role"]
+        Entry["main.go dispatch"]
+        Startup["startup.go<br/>Enrollment and lifecycle"]
+        State["state.go<br/>Persistent state"]
+        Client["agent.go<br/>Client behavior"]
+        Heartbeat["Heartbeat loop"]
+        Poller["Task polling loop"]
+        Executor["Task executor"]
+    end
+
+    subgraph Local["Local Machine"]
+        StateFile["OS config/gundo/state.json"]
+        OS["Native shell and shutdown"]
+    end
+
+    GitHub["GitHub mailbox Issue"]
+
+    Entry --> Startup
+    Startup --> State
+    State --> StateFile
+    Startup --> Client
+    Startup --> Heartbeat
+    Startup --> Poller
+    Heartbeat -->|"Online every 2 minutes"| GitHub
+    Poller -->|"Task poll every 10 seconds"| GitHub
+    Poller --> Executor
+    Executor --> OS
+    Executor -->|"Result comments"| GitHub
+```
+
+On first run, the agent generates a UUID, creates a dedicated GitHub Issue named `Gundo Client - <UUID>`, and saves its identity and mailbox Issue number to `state.json`.
+
+Later runs load that state and resume from the saved comment checkpoint instead of creating another mailbox.
+
+#### Responsibilities
+
+| Component | Responsibility | Source |
+|---|---|---|
+| Enrollment | Loads or creates `ClientState` and creates the first mailbox Issue | `agent/startup.go` |
+| Persistent State | Stores client ID, mailbox number, last comment ID, comment time, and checkpoint status | `agent/state.go` |
+| Heartbeats | Sends immediate online status and heartbeats every two minutes | `agent/agent.go` |
+| Task Polling | Reads the mailbox every ten seconds and filters tasks by client ID | `agent/agent.go` |
+| Task Execution | Runs fixed actions or custom platform commands | `agent/agent.go` |
+| Result Posting | Posts one or more result chunks back to the mailbox | `agent/agent.go` |
+| Lifecycle | Coordinates cancellation, offline heartbeat, checkpoint persistence, and shutdown | `agent/startup.go` |
+
+Supported actions are:
+
+- `ping`
+- `get_hostname`
+- `get_os`
+- `get_user`
+- `custom`
+- `shutdown`
+
+Custom commands use `/bin/sh -c` on macOS/Linux and `powershell.exe -Command` on Windows. Shutdown behavior differs by operating system and occurs after state and result handling.
+
+#### Platform Considerations
+
+On macOS/Linux:
+
+- Custom commands use `sh`
+- Shutdown uses `shutdown -h now`
+- State uses the OS user config directory
+
+On Windows:
+
+- Custom commands use PowerShell
+- Shutdown uses `shutdown /s /t 0`
+- State uses `%APPDATA%`
+
+Polling, heartbeat behavior, message formats, and GitHub transport are shared across platforms.
+
+<details>
+<summary><b>View Agent Screenshot</b></summary>
+
+<p align="center">
+  <img src="../assets/architecture/agent.png"
+       alt="Agent Screenshot"
+       width="850">
+</p>
+
+</details>
+
+For more information, see State Management.
+
+**Source:** `agent/`
+
+---
 
 ### Shared Packages
 
-<!--
-- What functionality is shared across the application?
-- Why is this functionality centralized?
-- What duplication does this prevent?
+Several parts of Gundo rely on shared data structures and functionality. Centralizing these definitions keeps controller and agent behavior consistent.
 
-Clarify the distinction between a shared package and an
-independent architectural component.
--->
+#### Shared Functionality
 
-**Source:** [`shared/`](../shared/)
+| Package or File | Purpose | Source |
+|---|---|---|
+| Credentials | Stores the build-injected token in private process memory | `shared/credentials.go` |
+| GitHub Transport | Implements Issues and comment REST operations | `shared/github.go` |
+| Polling Checkpoints | Tracks incremental comment progress | `shared/comment_polling.go` |
+| Repository Configuration | Defines the GitHub owner and repository | `shared/config.go` |
+| Message Utilities | Generates task IDs and chunks or rejoins results | `shared/messages.go` |
+| Data Models | Defines API models and `GundoMessage` | `shared/models.go` |
+
+For a deeper explanation, see Data Model.
+
+**Source:** `shared/`
 
 ---
 
