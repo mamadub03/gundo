@@ -416,58 +416,263 @@ For a deeper explanation, see Data Model.
 
 ### How does Gundo represent information?
 
-<!--
-Introduce the application's approach to data modeling.
+Gundo uses Go structs to define the shape of both local application data and GitHub API data. Struct fields provide compile-time structure, while JSON tags describe how data is converted to and from GitHub comments.
 
-- Why does Gundo use Go structs?
-- What role does JSON play?
-- What is the difference between internal application
-  models and external API models?
-- Why are certain structures shared?
--->
+The main transport format is `GundoMessage`. It represents tasks, heartbeats, and results as JSON stored inside GitHub Issue comments.
 
-<p align="center">
-  <img src="../assets/architecture/data-model.svg"
-       alt="Gundo Data Model"
-       width="850">
-</p>
+Gundo separates:
 
-<p align="center">
-  <sub><i>Figure 3 — Data Model</i></sub>
-</p>
+- **Internal models**, such as `ClientState`, `ManagedClient`, and `CommentCheckpoint`
+- **External models**, such as `IssueResponse`, `IssueComment`, and GitHub error responses
+- **Shared protocol models**, such as `GundoMessage`, because both roles must interpret them identically
+
+This separation keeps GitHub-specific fields out of local agent state and prevents communication changes from scattering across the controller and agent.
+
+```mermaid
+classDiagram
+    class GundoMessage {
+        +string Type
+        +string TaskID
+        +string TargetClientID
+        +string ClientID
+        +string Action
+        +string Input
+        +string Command
+        +string Output
+        +string Status
+        +int ChunkIndex
+        +int TotalChunks
+        +string OS
+        +string Version
+        +string StartedAt
+        +int64 UptimeSeconds
+        +string Timestamp
+    }
+
+    class ClientState {
+        +string ClientID
+        +int IssueNumber
+        +int64 LastCommentID
+        +time.Time LastCommentAt
+        +bool HasCheckpoint
+    }
+
+    class CommentCheckpoint {
+        +int64 LastSeenCommentID
+        +time.Time CreatedAt
+        +Since() time.Time
+        +Poll(issueNumber, list)
+        +Accept(comments)
+    }
+
+    class ManagedClient {
+        +string ClientID
+        +int IssueNumber
+        +time.Time LastSeen
+        +bool Online
+    }
+
+    class DiscoveryMailbox {
+        +string ClientID
+        +CommentCheckpoint Checkpoint
+        +time.Time LastSeen
+        +bool Offline
+    }
+
+    class IssueRequest {
+        +string Title
+        +string Body
+    }
+
+    class IssueResponse {
+        +int Number
+        +string Title
+        +string HTMLURL
+    }
+
+    class IssueComment {
+        +int64 ID
+        +string Body
+        +time.Time CreatedAt
+    }
+
+    class CommentRequest {
+        +string Body
+    }
+
+    class GitHubErrorResponse {
+        +string Message
+    }
+
+    GundoMessage "1" --> "1" IssueComment : encoded in Body
+    IssueComment "1" --> "1" IssueResponse : belongs to an Issue
+    IssueRequest --> IssueResponse : creates
+    ClientState "1" --> "1" CommentCheckpoint : converts into
+    CommentCheckpoint "1" --> "*" IssueComment : tracks
+    DiscoveryMailbox "1" --> "1" CommentCheckpoint : retains
+    DiscoveryMailbox "1" --> "1" ManagedClient : produces
+```
 
 ### Core Data Structures
 
-<!--
-Document the important structures without copying
-entire Go structs into the documentation.
--->
-
 | Structure | Purpose | Source |
 |---|---|---|
-| `...` | | |
-| `...` | | |
-| `...` | | |
-| `...` | | |
+| `GundoMessage` | Shared JSON protocol for tasks, heartbeats, and results | `shared/models.go` |
+| `ClientState` | Persists the agent's identity, mailbox Issue, and comment checkpoint | `agent/state.go` |
+| `CommentCheckpoint` | Tracks the newest successfully processed comment | `shared/comment_polling.go` |
+| `ManagedClient` | Represents the controller's view of an agent | `controller/controller.go` |
+| `IssueRequest` | Contains the title and body used to create a GitHub Issue | `shared/models.go` |
+| `IssueResponse` | Contains the GitHub Issue number and mailbox metadata | `shared/models.go` |
+| `IssueComment` | Contains a GitHub comment ID, body, and creation timestamp | `shared/models.go` |
+| `CommentRequest` | Contains the body sent when adding a comment | `shared/models.go` |
+
+### Message Types
+
+```mermaid
+classDiagram
+    class GundoTask {
+        +task
+        +task_id
+        +target_client_id
+        +action
+        +command
+    }
+
+    class GundoHeartbeat {
+        +heartbeat
+        +client_id
+        +status
+        +timestamp
+    }
+
+    class GundoResult {
+        +result
+        +task_id
+        +client_id
+        +output
+        +status
+        +chunk_index
+        +total_chunks
+        +timestamp
+    }
+
+    GundoTask <|-- GundoMessage
+    GundoHeartbeat <|-- GundoMessage
+    GundoResult <|-- GundoMessage
+```
+
+A `GundoMessage` is flexible because one type represents every kind of communication.
+
+- A **task** identifies a target agent and action.
+- A **heartbeat** identifies an agent and reports online or offline status.
+- A **result** belongs to a task and contains its output or error status.
+
+The `Type` field determines how receivers interpret the other fields.
 
 ### Internal and External Models
 
-<!--
-Explain the distinction between data defined by Gundo
-and data defined by third-party APIs.
+`GundoMessage`, `ClientState`, `ManagedClient`, and `CommentCheckpoint` are Gundo-defined models.
 
-Discuss why these models are represented separately
-where applicable.
--->
+GitHub-defined models represent data returned or accepted by the GitHub API:
+
+- `IssueRequest` sends Issue creation data.
+- `IssueResponse` receives Issue metadata.
+- `IssueComment` receives comment metadata.
+- `CommentRequest` sends comment text.
+- `GitHubErrorResponse` receives API error messages.
+
+Gundo keeps these models separate because GitHub may change or add fields without changing Gundo's internal protocol. JSON tags establish the boundary between Go field names and GitHub/API field names.
+
+For example, GitHub comment metadata is decoded into `IssueComment`. Gundo then reads the comment's `Body` field as a `GundoMessage`.
+
+### State and Checkpoint Lifecycle
+
+```mermaid
+sequenceDiagram
+    participant Agent as Agent
+    participant State as state.json
+    participant GitHub as GitHub Issue
+    participant Checkpoint as CommentCheckpoint
+
+    Agent->>State: Load ClientState
+    alt State does not exist
+        Agent->>GitHub: Create mailbox Issue
+        Agent->>State: Save client ID and Issue number
+    else State exists
+        Agent->>State: Load last comment and timestamp
+    end
+    Agent->>Checkpoint: Resume from saved bookmark
+    loop Every 10 seconds
+        Agent->>GitHub: Poll comments since bookmark
+        GitHub-->>Agent: New comments
+        Agent->>Checkpoint: Validate and advance bookmark
+        Agent->>State: Persist updated bookmark
+    end
+```
+
+`ClientState` is stored in the operating system's user configuration directory:
+
+- macOS: `~/Library/Application Support/gundo/state.json`
+- Windows: `%APPDATA%\gundo\state.json`
+- Linux: `$XDG_CONFIG_HOME/gundo/state.json` or `~/.config/gundo/state.json`
+
+The file is written atomically and uses mode `0600` to limit local access.
+
+### Result Chunking
+
+GitHub limits Issue comment bodies to 65,536 characters. Gundo limits marshaled result chunks to a smaller safe size and allows up to 25 chunks.
+
+```mermaid
+flowchart LR
+    Result["Large Gundo result"]
+    Split["SplitResultMessage"]
+    Chunk1["Chunk 1"]
+    Chunk2["Chunk 2"]
+    ChunkN["Chunk N"]
+    GitHub["GitHub Issue comments"]
+    Poll["Controller result polling"]
+    Join["JoinChunkOutputs"]
+
+    Result --> Split
+    Split --> Chunk1
+    Split --> Chunk2
+    Split --> ChunkN
+    Chunk1 --> GitHub
+    Chunk2 --> GitHub
+    ChunkN --> GitHub
+    GitHub --> Poll
+    Poll --> Join
+```
+
+Each chunk retains the same `TaskID` and `ClientID`. `ChunkIndex` identifies the chunk position, and `TotalChunks` tells the controller how many chunks it should expect.
 
 ### Data Validation
 
-<!--
-- What information is considered valid?
-- How is incomplete or malformed information represented?
-- What assumptions are made about external data?
-- What validation limitations currently exist?
--->
+Gundo validates data at several boundaries:
+
+- Comment JSON must decode into `GundoMessage`.
+- The task and target client must match the receiving agent.
+- Comment IDs must be greater than the saved bookmark.
+- Comments without GitHub creation timestamps are rejected by checkpoint processing.
+- Chunk indexes must be between 1 and `TotalChunks`.
+- The number of received chunks must match `TotalChunks`.
+- GitHub API responses must contain valid required fields.
+
+Malformed or unrelated GitHub comments are ignored rather than crashing the process.
+
+Validation still has limitations:
+
+- JSON fields are not schema-validated against required combinations.
+- A heartbeat with an invalid timestamp is ignored.
+- A result for an unknown task is ignored.
+- `GundoMessage.Type` determines most behavior, but unsupported types are rejected or ignored.
+- Setup validation does not prove that an Issues write permission is usable.
+- State files are decoded but not fully validated for logical consistency.
+- Chunked results can be incomplete if the controller starts waiting from the wrong checkpoint.
+
+Overall, Gundo assumes GitHub timestamps and IDs are trustworthy transport metadata, while validating only the minimum needed to prevent crashes and duplicate processing.
+
+**Sources:** `shared/models.go`, `shared/messages.go`, `shared/comment_polling.go`, `agent/state.go`, `controller/controller.go`
 
 ---
 
@@ -529,128 +734,507 @@ Reference State Management for storage details.
 -->
 
 ---
+
 ## Polling and API Considerations
 
-### What is polling?
+### How a Task Moves Through Gundo
 
-<!--
-Introduce polling and explain why data freshness matters
-in applications that periodically request information.
--->
+A basic task/result exchange involves four HTTP requests:
 
-### HTTP Requests
+| Stage | Request | What happens |
+|---|---|---|
+| 1 | Controller POST | Places the task in the agent’s GitHub Issue. |
+| 2 | Agent GET | Reads the mailbox and discovers the task. |
+| 3 | Agent POST | Posts the result after processing the task. |
+| 4 | Controller GET | Retrieves the result matching the task’s ID. |
 
-| HTTP Method | Purpose |
+```mermaid
+flowchart TD
+    A["1. Controller posts task<br/>POST to GitHub mailbox"]
+    B["2. Agent checks mailbox<br/>GET recent comments"]
+    C["3. Agent processes task<br/>POST result to mailbox"]
+    D["4. Controller checks mailbox<br/>GET matching result"]
+
+    A --> B
+    B -->|"No matching task: wait 10 seconds"| B
+    B -->|"Matching task found"| C
+    C --> D
+    D -->|"Result incomplete or absent: wait 5 seconds"| D
+    D -->|"Display result; operator submits next task"| A
+```
+
+All four stages communicate through the agent’s dedicated GitHub Issue.
+
+**Four requests describes the basic exchange.** Empty polling checks, heartbeat messages, additional response pages, and result chunks add requests.
+
+### Requests and Commands Over Time
+
+Using the simplified four-request model:
+
+| Available request budget | Task exchanges represented |
+|---|---:|
+| 20 requests per minute | 5 tasks per minute |
+| 40 requests per minute | 10 tasks per minute |
+| 60 requests per minute | 15 tasks per minute |
+| 1,000 requests per hour | 250 tasks per hour |
+| 5,000 requests per hour | 1,250 tasks per hour |
+
+These are request-budget examples, not measured execution rates. The running system also spends requests on idle polling, discovery, and heartbeats. Command duration, result size, and GitHub’s separate content-creation limits can reduce the achievable rate.
+
+The current terminal submits one task and waits for its result before offering the next action.
+
+### How Smart Polling Works
+
+Smart polling asks GitHub for recent comments and remembers which ones have already been seen.
+
+The implementation lives in [`shared/comment_polling.go`](../shared/comment_polling.go). Three pieces work together:
+
+1. A **checkpoint** records retrieval progress.
+2. A **timestamp filter** limits what GitHub returns.
+3. A **comment ID check** removes overlapping comments.
+
+#### 1. Remember the last retrieved comment
+
+```go
+type CommentCheckpoint struct {
+    LastSeenCommentID int64
+    CreatedAt         time.Time
+}
+```
+
+`LastSeenCommentID` identifies the latest accepted comment. `CreatedAt` stores that comment’s GitHub creation time.
+
+Each reader owns its checkpoint: agent task polling, controller discovery, and controller result waiting track their progress independently.
+
+#### 2. Start slightly before the saved timestamp
+
+`Since()` determines where the next read begins:
+
+```go
+func (checkpoint CommentCheckpoint) Since() time.Time {
+    if checkpoint.CreatedAt.IsZero() {
+        return time.Time{}
+    }
+
+    return checkpoint.CreatedAt.Add(-time.Second)
+}
+```
+
+The one-second overlap allows comments created within the same second to remain visible.
+
+For example:
+
+```text
+Saved checkpoint:
+    Comment ID: 100
+    Created at: 12:00:00Z
+
+Next request begins at:
+    11:59:59Z
+```
+
+Comment 100 may appear again, but a newer comment 101 created at `12:00:00Z` can also be retrieved.
+
+With no saved timestamp, the read is unfiltered.
+
+#### 3. Retrieve the matching comments
+
+`Poll()` passes that boundary to the supplied retrieval function:
+
+```go
+func (checkpoint *CommentCheckpoint) Poll(
+    issueNumber int,
+    list func(int, time.Time) ([]IssueComment, error),
+) ([]IssueComment, error) {
+    comments, err := list(issueNumber, checkpoint.Since())
+    if err != nil {
+        return nil, err
+    }
+
+    return checkpoint.Accept(comments)
+}
+```
+
+In the running application, the retrieval function is normally `shared.ListCommentsSince`.
+
+[`ListCommentsSinceWithClient()`](../shared/github.go#L211) adds the timestamp to the request URL:
+
+```go
+nextURL := fmt.Sprintf(
+    "%s/issues/%d/comments?per_page=100",
+    githubRepositoryAPI, issueNumber,
+)
+
+if !since.IsZero() {
+    nextURL += "&since=" +
+        url.QueryEscape(since.UTC().Format(time.RFC3339))
+}
+```
+
+GitHub applies the time filter before returning the comments. Gundo then retrieves every matching page.
+
+#### 4. Skip previously seen IDs and update progress
+
+Back in `shared/comment_polling.go`, `Accept()` filters the overlap:
+
+```go
+func (checkpoint *CommentCheckpoint) Accept(
+    comments []IssueComment,
+) ([]IssueComment, error) {
+    next := *checkpoint
+    var unseen []IssueComment
+
+    for _, comment := range comments {
+        if comment.ID <= next.LastSeenCommentID {
+            continue
+        }
+
+        if comment.CreatedAt.IsZero() {
+            return nil, fmt.Errorf(
+                "GitHub comment %d is missing created_at",
+                comment.ID,
+            )
+        }
+
+        unseen = append(unseen, comment)
+        next.LastSeenCommentID = comment.ID
+        next.CreatedAt = comment.CreatedAt
+    }
+
+    *checkpoint = next
+    return unseen, nil
+}
+```
+
+The function uses a temporary checkpoint so invalid metadata does not partially advance progress.
+
+```text
+Saved comment ID: 100
+
+Retrieved comments:
+    100 → already seen; skip
+    101 → new; accept
+    102 → new; accept
+
+Updated checkpoint:
+    Comment ID: 102
+    CreatedAt: comment 102's creation time
+```
+
+The caller then interprets the newly accepted comments. For example, [`pollTasksOnce()`](../agent/agent.go#L369) filters for tasks addressed to that agent:
+
+```go
+message, err := shared.ParseGundoMessage(comment.Body)
+if err != nil {
+    continue
+}
+
+if message.Type != "task" {
+    continue
+}
+
+if message.TargetClientID != c.ID {
+    continue
+}
+```
+
+Retrieval progress includes all new comments, while execution accepts only matching tasks.
+
+GitHub’s `since` filter uses update time. An edited old comment can therefore return again, but its existing ID prevents reprocessing. New tasks must be posted as new comments.
+
+### How Pagination Fits Into Smart Polling
+
+The timestamp filter selects **which comments match**. Pagination determines **how many requests are needed to retrieve them**.
+
+Gundo requests up to 100 comments per page. If 250 comments match the current time filter, retrieval requires:
+
+```text
+GET page 1 → 100 comments
+GET page 2 → 100 comments
+GET page 3 →  50 comments
+                   ↓
+Combine all 250 comments
+                   ↓
+Accept() removes already-seen IDs
+                   ↓
+Return new comments and update the checkpoint
+```
+
+The pagination loop is in [`ListCommentsSinceWithClient()`](../shared/github.go#L211). Its core sequence is:
+
+```go
+page, headers, err := fetchCommentPage(client, token, nextURL)
+if err != nil {
+    return nil, err
+}
+
+comments = append(comments, page...)
+
+nextURL, err = nextCommentPage(nextURL, headers.Values("Link"))
+if err != nil {
+    return nil, err
+}
+```
+
+This sequence runs while `nextURL` is nonempty.
+
+GitHub supplies the next page’s URL in the response’s `Link` header. [`nextCommentPage()`](../shared/github.go#L277) finds and validates the link marked `rel="next"`.
+
+If a page fails, retrieval returns an error before `Accept()` runs. The checkpoint remains unchanged, allowing the next poll to retry from the same position.
+
+This is the complete smart-polling read:
+
+```text
+Read checkpoint
+      ↓
+Calculate timestamp minus one second
+      ↓
+Request matching comments
+      ↓
+Follow every next-page link
+      ↓
+Remove previously seen comment IDs
+      ↓
+Update checkpoint
+      ↓
+Return new comments to the caller
+```
+
+A quiet mailbox still requires one GET. Pagination adds requests only when the matching response spans multiple pages.
+
+**Current discovery limitation:** `ListIssues()` retrieves one page of open Issues. The complete pagination described here applies to mailbox comments.
+
+### Where the Polling Intervals Are Set
+
+The current agent startup supplies its heartbeat and task-poll intervals in [`agent/startup.go`](../agent/startup.go#L69):
+
+```go
+runAgentSession(
+    sigCtx,
+    stopSignals,
+    client,
+    state,
+    2*time.Minute,  // Heartbeat interval.
+    10*time.Second, // Task-poll interval.
+    // Remaining callback arguments follow.
+)
+```
+
+This is an excerpt of the startup call. The task-polling loop uses a timer after each iteration:
+
+```go
+timer := time.NewTimer(pollInterval)
+
+select {
+case <-ctx.Done():
+    timer.Stop()
+    return false
+case <-timer.C:
+}
+```
+
+The controller’s result-waiting interval is in [`controller/controller.go`](../controller/controller.go#L197):
+
+```go
+sleep(5 * time.Second)
+```
+
+Change the agent interval to affect task pickup. Change the controller interval to affect how quickly posted results are noticed.
+
+Agent progress is saved through [`agent/state.go`](../agent/state.go), allowing retrieval to resume after restart. Controller discovery and result-wait checkpoints remain in memory.
+
+### Why We Developed Smart Polling
+
+Each agent’s mailbox keeps growing. Tasks, results, and heartbeats all become Issue comments.
+
+We needed to solve two problems:
+
+1. **Retrieve every relevant message.** Reading only the first page can hide newer tasks or heartbeats on later pages.
+2. **Avoid repeatedly downloading old history.** Reading every page on every poll becomes increasingly expensive as the mailbox grows.
+
+Pagination solves the first problem. Timestamp filtering and checkpoints solve the second.
+
+Together, they allow Gundo to ask:
+
+> “Give me all comments matching this recent time window, then let me identify which ones I have not already seen.”
+
+The one-second overlap protects same-second arrivals. Comment IDs remove duplicates introduced by that overlap. Independent checkpoints let the agent, discovery process, and result waiter read the same mailbox without interfering with each other.
+
+### Frequently Confused Things About Polling
+
+The polling system can get a bit tricky. However, it is not too bad once it makes sense. This helps stay away from rate-limting issues other tools of this nature runs into.
+
+#### Does a ten-second interval mean one command every ten seconds?
+
+No. The interval controls when the agent checks for work.
+
+One response can contain multiple tasks, which the agent processes sequentially. The current terminal controller submits one task and waits for its result before offering the next action.
+
+The task-polling loop waits ten seconds **after processing finishes**. Execution, HTTP requests, and state saving make the actual period longer.
+
+#### Does polling generate requests when there are no commands?
+
+Yes. The agent must request the mailbox to discover whether anything has arrived.
+
+With a ten-second interval and negligible processing time, one idle agent makes approximately 360 task-checking GETs per hour—even if no commands are submitted.
+
+A quiet poll can return no new comments while still consuming a request.
+
+#### Does smart polling mean the interval adjusts automatically?
+
+No. The intervals are fixed in the current implementation.
+
+“Smart” describes filtering recent comments and remembering progress. It reduces repeated history retrieval.
+
+#### Are pagination and smart polling the same thing?
+
+They work together but have different jobs:
+
+- The timestamp filter selects the comments eligible for retrieval.
+- Pagination retrieves every page of those matching comments.
+- The checkpoint removes previously seen IDs and records progress.
+
+A recent time window can still contain more than 100 comments, so incremental reads still need pagination.
+
+#### Why request comments we might have already read?
+
+The one-second overlap protects comments created within the same second as the saved checkpoint.
+
+Previously seen IDs are skipped. Downloading a small overlap is intentional; it does not mean the agent executes those tasks again.
+
+#### Is the checkpoint the same thing as TaskID or the mailbox number?
+
+No.
+
+- A **comment ID** tracks progress through GitHub comments.
+- A **TaskID** connects a task to its result.
+- A **ClientID** identifies the intended agent.
+- A **mailbox number** identifies the Issue carrying the messages.
+
+The poller reads a mailbox, uses comment IDs to identify new entries, and then inspects their message fields.
+
+#### Does an updated checkpoint prove the command succeeded?
+
+No. It records retrieval progress.
+
+Task execution, result posting, and state persistence are separate operations. A task may execute even if its result fails to post. A crash before saving progress can also cause replay.
+
+The checkpoint alone does not guarantee exactly-once execution.
+
+#### Does a successful GET mean we retrieved everything?
+
+Only after all matching pages have been retrieved.
+
+A successful first page can still have a `rel="next"` link. Gundo follows those links before updating retrieval progress.
+
+#### Why might an agent be running but not appear online in the controller?
+
+The controller needs to retrieve a recent heartbeat from that agent’s mailbox.
+
+Starting the agent does not directly notify the controller. Its heartbeat must reach GitHub, and the controller must refresh discovery to read it.
+
+Leaving the menu open does not continuously update the displayed status. Refreshing discovery retrieves new heartbeat information.
+
+#### Does restarting the agent make it forget its polling position?
+
+The current agent saves its checkpoint in `state.json` and resumes from it after restart. This allows it to retrieve tasks posted while offline.
+
+The state file also contains the mailbox number. Changing the configured repository does not automatically change that saved mailbox, so the agent can end up polling the wrong Issue after a repository change.
+
+### Understanding the Request Budget
+
+**One complete task cycle has four basic requests:**
+
+| Request | Operation |
 |---|---|
-| GET | Retrieves information from a resource. |
-| POST | Submits information to a resource. |
+| 1 — Controller POST | Submit the task. |
+| 2 — Agent GET | Retrieve the task. |
+| 3 — Agent POST | Submit the result. |
+| 4 — Controller GET | Retrieve the result. |
 
-### Pagination
+```text
+POST task → GET task → POST result → GET result
+                  1 complete task
+                    4 requests
+```
 
-<!--
-Explain pagination, dataset completeness, and the
-limitations introduced by paginated API responses.
--->
+Using this basic model:
 
-### Conditional Requests
+| Requests available during a time frame | Complete tasks represented |
+|---|---:|
+| 20 requests per minute | 5 tasks per minute |
+| 40 requests per minute | 10 tasks per minute |
+| 60 requests per minute | 15 tasks per minute |
+| 1,000 requests per hour | 250 tasks per hour |
+| 5,000 requests per hour | 1,250 tasks per hour |
 
-<!--
-Introduce ETags, conditional requests, and HTTP 304
-responses at a conceptual level.
--->
+For example, **100 complete task cycles represent 400 requests** when each cycle requires exactly those four requests.
 
-### API Rate Limits
+These numbers show the capacity represented by a request allowance. The running application also spends requests outside a successful four-request cycle.
 
-<!--
-Explain the restrictions imposed by external APIs
-and their impact on application availability.
--->
+#### Background traffic
 
----
+For one agent using the current intervals:
 
-### Performance and Optimization History
+| Activity | Example frequency | Approximate requests in one hour |
+|---|---|---:|
+| Agent checks for tasks | Every 10 seconds | 360 GETs |
+| Agent posts heartbeats | Every 2 minutes | 30 POSTs |
+| Controller refreshes discovery | Assume 12 refreshes during the hour | 24 GETs |
+| **Background total** | | **414 requests** |
 
-<!--
-Introduce the engineering challenges encountered
-throughout development.
+The discovery example assumes one Issue-list GET and one mailbox GET per refresh.
 
-Explain why performance became an important
-architectural consideration.
--->
+Twelve refreshes per hour is an example of operator activity, not an automatic timer. The table excludes startup requests and assumes one-page reads with negligible processing time.
 
-#### Initial Implementation
+#### Complete tasks within that budget
 
-<!--
-Describe the original design assumptions.
+Now suppose the operator runs 100 complete tasks during that hour or roughly one or two tasks per minute.
 
-- What assumptions were made during development?
-- What limitations became apparent during testing?
-- What did the original design teach us?
--->
+Each task still follows the four-stage cycle. However, the agent’s scheduled mailbox checks already include the GET that discovers the task.
 
-#### Engineering Challenges
+For this example, assume:
 
-<!--
-Discuss the general challenges associated with:
+- Each task produces one result comment.
+- Each result takes three controller checks to retrieve.
+- Each check fits on one page.
 
-- Growing datasets.
-- Redundant processing.
-- External API restrictions.
-- Resource consumption.
-- Data consistency.
--->
+The hourly request count becomes:
 
-#### Evolution of the Design
+| Activity | Requests |
+|---|---:|
+| Agent task checks, including checks that retrieve tasks | 360 |
+| Heartbeat posts | 30 |
+| Discovery reads | 24 |
+| Controller posts 100 tasks | 100 |
+| Agent posts 100 results | 100 |
+| Controller makes three result checks per task | 300 |
+| **Total for 100 complete tasks during the hour** | **914** |
 
-<!--
-Document significant architectural revisions in
-chronological order.
+Three result checks per task is an illustrative assumption, not a measured average.
 
-Explain the problem that motivated each revision,
-the engineering lessons learned, and any remaining
-limitations.
--->
+**Do not add another agent GET per task on top of the 360 scheduled checks.** Those checks already perform the task-retrieval stage.
 
-| Revision | Original Problem | Design Rationale | Trade-offs |
-|---|---|---|---|
-| Initial MVP | | | |
-| Revision 1 | | | |
-| Revision 2 | | | |
-| Current Implementation | | | |
+With an example allowance of **1,000 requests for the hour**, these same assumptions would accommodate approximately **117 complete tasks**, using 999 requests.
 
-#### Complexity Analysis
+That is lower than the simple four-request estimate of 250 tasks because the allowance also covers ongoing polling, heartbeats, discovery, and repeated result checks. It is a planning example, not a measured execution limit.
 
-<!--
-Explain the distinction between computational
-complexity and network performance.
+#### What changes the number of tasks we can complete?
 
-Define the variables used in the analysis and
-distinguish theoretical complexity from measured
-performance.
--->
+| Change | Effect |
+|---|---|
+| Shorter agent interval | More task-checking GETs, including idle checks. |
+| Longer agent interval | Fewer idle GETs, but later task pickup. |
+| More active agents | More task checks and heartbeat posts. |
+| More discovery refreshes | More Issue-list and mailbox GETs. |
+| Slower tasks | Potentially more controller checks before results arrive. |
+| Results split into chunks | More result POSTs and possibly additional retrieval pages. |
+| A large backlog | More GET pages during retrieval. |
 
-#### Testing and Evaluation
+Count comment writes separately as well. In the 100-task example, the 30 heartbeats, 100 tasks, and 100 results create **230 comments**.
 
-<!--
-Document the methodology behind historical
-performance measurements.
+GitHub applies content-creation restrictions in addition to its overall request allowance. Task duration and the terminal’s submit-and-wait behavior also affect how many tasks actually finish within the hour.
 
-Include:
-- Testing environment.
-- Dataset characteristics.
-- Measurement methodology.
-- Assumptions and limitations.
-- Sources of measurement uncertainty.
-
-Clearly distinguish measured results from estimates.
--->
-
-#### Lessons Learned
-
-<!--
-Summarize the engineering lessons gained throughout
-development and the trade-offs that remain.
--->
 ---
 
 ## State Management
