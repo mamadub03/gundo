@@ -1062,9 +1062,10 @@ The one-second overlap protects same-second arrivals. Comment IDs remove duplica
 
 ### Frequently Confused Things About Polling
 
-The polling system can get a bit tricky. However, it is not too bad once it makes sense. This helps stay away from rate-limting issues other tools of this nature runs into.
+The polling system can take a little time to understand. Smart polling reduces repeated history retrieval and helps manage API usage, although rate limits still apply.
 
-#### Does a ten-second interval mean one command every ten seconds?
+<details>
+<summary><strong>Does a ten-second interval mean one command every ten seconds?</strong></summary>
 
 No. The interval controls when the agent checks for work.
 
@@ -1072,7 +1073,10 @@ One response can contain multiple tasks, which the agent processes sequentially.
 
 The task-polling loop waits ten seconds **after processing finishes**. Execution, HTTP requests, and state saving make the actual period longer.
 
-#### Does polling generate requests when there are no commands?
+</details>
+
+<details>
+<summary><strong>Does polling generate requests when there are no commands?</strong></summary>
 
 Yes. The agent must request the mailbox to discover whether anything has arrived.
 
@@ -1080,13 +1084,19 @@ With a ten-second interval and negligible processing time, one idle agent makes 
 
 A quiet poll can return no new comments while still consuming a request.
 
-#### Does smart polling mean the interval adjusts automatically?
+</details>
+
+<details>
+<summary><strong>Does smart polling mean the interval adjusts automatically?</strong></summary>
 
 No. The intervals are fixed in the current implementation.
 
 “Smart” describes filtering recent comments and remembering progress. It reduces repeated history retrieval.
 
-#### Are pagination and smart polling the same thing?
+</details>
+
+<details>
+<summary><strong>Are pagination and smart polling the same thing?</strong></summary>
 
 They work together but have different jobs:
 
@@ -1096,13 +1106,19 @@ They work together but have different jobs:
 
 A recent time window can still contain more than 100 comments, so incremental reads still need pagination.
 
-#### Why request comments we might have already read?
+</details>
+
+<details>
+<summary><strong>Why request comments we might have already read?</strong></summary>
 
 The one-second overlap protects comments created within the same second as the saved checkpoint.
 
 Previously seen IDs are skipped. Downloading a small overlap is intentional; it does not mean the agent executes those tasks again.
 
-#### Is the checkpoint the same thing as TaskID or the mailbox number?
+</details>
+
+<details>
+<summary><strong>Is the checkpoint the same thing as TaskID or the mailbox number?</strong></summary>
 
 No.
 
@@ -1113,7 +1129,10 @@ No.
 
 The poller reads a mailbox, uses comment IDs to identify new entries, and then inspects their message fields.
 
-#### Does an updated checkpoint prove the command succeeded?
+</details>
+
+<details>
+<summary><strong>Does an updated checkpoint prove the command succeeded?</strong></summary>
 
 No. It records retrieval progress.
 
@@ -1121,13 +1140,19 @@ Task execution, result posting, and state persistence are separate operations. A
 
 The checkpoint alone does not guarantee exactly-once execution.
 
-#### Does a successful GET mean we retrieved everything?
+</details>
+
+<details>
+<summary><strong>Does a successful GET mean we retrieved everything?</strong></summary>
 
 Only after all matching pages have been retrieved.
 
 A successful first page can still have a `rel="next"` link. Gundo follows those links before updating retrieval progress.
 
-#### Why might an agent be running but not appear online in the controller?
+</details>
+
+<details>
+<summary><strong>Why might an agent be running but not appear online in the controller?</strong></summary>
 
 The controller needs to retrieve a recent heartbeat from that agent’s mailbox.
 
@@ -1135,11 +1160,16 @@ Starting the agent does not directly notify the controller. Its heartbeat must r
 
 Leaving the menu open does not continuously update the displayed status. Refreshing discovery retrieves new heartbeat information.
 
-#### Does restarting the agent make it forget its polling position?
+</details>
+
+<details>
+<summary><strong>Does restarting the agent make it forget its polling position?</strong></summary>
 
 The current agent saves its checkpoint in `state.json` and resumes from it after restart. This allows it to retrieve tasks posted while offline.
 
 The state file also contains the mailbox number. Changing the configured repository does not automatically change that saved mailbox, so the agent can end up polling the wrong Issue after a repository change.
+
+</details>
 
 ### Understanding the Request Budget
 
@@ -1241,74 +1271,147 @@ GitHub applies content-creation restrictions in addition to its overall request 
 
 ### How does Gundo maintain state?
 
-<!--
-Explain what state means within the application
-and why certain information needs to be retained.
--->
+State is the information Gundo remembers about an agent and its progress.
+
+We added persistent state so restarting an agent would reuse its existing identity and mailbox. Without that memory, every restart could create another `ClientID` and GitHub Issue, filling discovery with duplicate-looking agents and abandoned mailboxes.
+
+Gundo also remembers where task polling stopped, allowing an agent to resume after a restart.
+
+State is handled in two places:
+
+- **Persistent storage** retains identity and polling progress between runs.
+- **Memory** holds information needed during the current session.
 
 ### Persistent State
 
-<!--
-- What information exists beyond the application's lifetime?
-- Why does that information need to persist?
-- Who owns that information?
-- What security considerations surround its storage?
--->
+The agent stores its local state in `state.json`, managed by [`agent/state.go`](../agent/state.go).
+
+```go
+type ClientState struct {
+    ClientID      string    `json:"client_id"`
+    IssueNumber   int       `json:"issue_number"`
+    LastCommentID int64     `json:"last_comment_id,omitempty"`
+    LastCommentAt time.Time `json:"last_comment_at,omitempty"`
+    HasCheckpoint bool      `json:"has_checkpoint,omitempty"`
+}
+```
+
+| Field | Why it persists |
+|---|---|
+| `ClientID` | Preserves the agent’s identity across restarts. |
+| `IssueNumber` | Reuses the existing GitHub mailbox instead of creating another Issue. |
+| `LastCommentID` | Records the last accepted comment ID. |
+| `LastCommentAt` | Supplies the timestamp boundary for the next incremental read. |
+| `HasCheckpoint` | Distinguishes initialized polling state from legacy state that needs a baseline. |
+
+On startup, [`agent/startup.go`](../agent/startup.go) loads this file:
+
+```text
+State exists and loads successfully
+    → Reuse identity, mailbox, and saved progress.
+
+State file does not exist
+    → Generate an identity, create a mailbox, and save state.
+
+State cannot be read or parsed
+    → Report the error and stop startup.
+```
+
+The file belongs to the OS user running the agent. Typical locations are:
+
+- **macOS:** `~/Library/Application Support/gundo/state.json`
+- **Windows:** `%APPDATA%\gundo\state.json`
+- **Linux:** `$XDG_CONFIG_HOME/gundo/state.json`, falling back to `~/.config/gundo/state.json`
+
+GitHub also retains the mailbox’s tasks, results, and heartbeats independently of the agent process.
+
+The token is not stored in `state.json`. The current credential implementation uses the OS credential store.
 
 ### In-Memory State
 
-<!--
-- What information exists temporarily?
-- What information is lost when the application exits?
-- Why is certain information not stored permanently?
--->
+**In-memory state means information held in Go variables while Gundo is running.** It is stored in the computer’s RAM.
+
+For example, when you select agent 22, the controller keeps that selection in a variable. It remembers your choice while the program runs. Closing the controller removes that variable; reopening it does not automatically select agent 22 again.
+
+The same applies to other information Gundo is currently using:
+
+| Information held in memory | Why Gundo needs it |
+|---|---|
+| Your selected agent | To know where to send the next task. |
+| The latest comments it has read | To process new messages. |
+| The last comment ID it has seen | To avoid processing the same comments repeatedly. |
+| The latest heartbeat it has retrieved | To decide whether to display an agent as online. |
+| The TaskID it is waiting for | To identify the correct result. |
+| Pieces of a large result | To assemble the output before displaying it. |
+
+**A Go variable is not automatically saved to a file.** If information must survive a restart, the code must explicitly write it somewhere.
+
+For example:
+
+```text
+While running:
+    A variable remembers “I have read through comment 100.”
+
+If that value is only in memory:
+    Closing the program loses that position.
+
+If the code also saves it in state.json:
+    The next run can read the file and restore that position.
+```
+
+The same information can therefore exist in both places: a variable used by the running program and a saved copy used after restart.
+
 
 ### State Ownership
 
-| State | Owner | Storage | Persistence |
+“Ownership” means which part of Gundo is responsible for keeping and updating a piece of information.
+
+| Information | Who manages it? | Where is it kept? | What happens after closing Gundo? |
 |---|---|---|---|
-| | | | |
-| | | | |
-| | | | |
+| Agent identity and mailbox number | Agent | Local `state.json` | The agent reads them again on startup. |
+| Current polling position | Each reader | Go variables in memory | The variables disappear. |
+| Saved agent polling position | Agent | `state.json`, when checkpoint fields are saved | The agent can restore the saved position. |
+| Discovered agents and your selection | Controller | Memory | Discovery runs again; you select an agent again. |
+| Result currently being collected | Controller | Memory | That active wait is lost. Posted result comments remain on GitHub. |
+| Tasks, results, and heartbeats | Agent and controller | GitHub Issue comments | They remain on GitHub. Closing Gundo does not delete them. |
+
+Each agent manages its own local state file.
+
+The controller finds agents by reading GitHub. It does not read the state file on another machine.
 
 ### How is application status represented?
 
-<!--
-Explain how users should interpret application status.
+The controller uses heartbeat comments to decide whether to display **Online** or **Offline**.
 
-Distinguish confirmed information from inferred
-or potentially outdated information.
--->
+A heartbeat is the agent posting a message that effectively says:
 
-<p align="center">
-  <img src="../assets/architecture/state-diagram.svg"
-       alt="Gundo Application State Diagram"
-       width="800">
-</p>
+> “I was running when I sent this.”
 
-<p align="center">
-  <sub><i>Figure 4 — Application State Transitions</i></sub>
-</p>
+When discovery refreshes, the controller reads those messages and checks how recent they are.
 
-| Status | Meaning | User-Visible Behavior |
-|---|---|---|
-| | | |
-| | | |
-| | | |
+```mermaid
+flowchart TD
+    A["Refresh the agent list"] --> B["Read heartbeat comments from GitHub"]
+    B --> C{"What did the controller find?"}
+    C -->|"Recent heartbeat, not marked offline"| D["Display Online"]
+    C -->|"Offline message, no recent heartbeat, or read failure"| E["Display Offline"]
+```
 
-### State Integrity
+| Displayed status | How to interpret it |
+|---|---|
+| **Online** | The controller retrieved a heartbeat less than six minutes old that was not marked offline. |
+| **Offline** | The agent reported offline, a recent heartbeat was unavailable, or the mailbox could not be read. Read failures also produce an error message. |
 
-<!--
-Discuss the implications of missing, corrupted,
-duplicated, or outdated state.
+**Online does not mean the controller has a continuous connection to the agent.** The agent could stop after sending its last heartbeat.
 
-Explain any existing limitations surrounding
-state ownership and integrity.
--->
+**Offline does not always mean the machine is powered off.** A connection problem can prevent the controller from reading its heartbeat.
 
-> [!NOTE]
-> Document important assumptions regarding application
-> identity and persistent state.
+The displayed status updates when you refresh discovery. Leaving the menu open does not keep checking in the background.
+
+Finally, agent status and task status answer different questions:
+
+- **Online / Offline:** What does the latest heartbeat information tell us about the agent?
+- **Success / Error:** What outcome did the agent report for this particular task?
 
 ---
 
