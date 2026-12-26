@@ -25,8 +25,6 @@ Gundo is a command-and-control (C2) framework that uses GitHub Issues to mask re
 > This tool is a proof-of-concept designed and developed for security research and defensive analysis, demonstrating the feasibility of SaaS platforms like GitHub as a C2 channel. Gundo is intended exclusively for authorized red teaming, adversary emulation, educational environments, and controlled security assessments. As permitted under GitHub's Acceptable Use Policy regarding dual-use research content, the maintainers bear no responsibility for any damages or unauthorized use arising from this tool. Users are responsible for obtaining proper authorization before deployment and complying with applicable laws and third-party service policies.
 
 
-### Why Gundo?
-
 Traditional C2 frameworks often rely on agents communicating directly with dedicated command servers. Operators typically utilize redirectors to mask communications and the location from these command servers. 
 
 However, these redirectors come with the challenge of managing and setting up the infrastructure which can become a hassle. Throw in the glaringly obvious malice behind newly created redirector infrastructure and detection becomes rather trivial for defenders. These connections can expose C2 infrastructure and provide defenders with identifiable network activity to investigate or block.
