@@ -3,7 +3,7 @@
 # Gundo Architecture (WORK-IN-PROGRESS)
 
 An overview of Gundo's architecture, component responsibilities,
-application lifecycle, and underlying engineering decisions.
+application lifecycle, and underlying engineering decisions intended to make the contribution experience seamless :)
 
 [**README**](../README.md) &nbsp;·&nbsp;
 [**Design Decisions**](DECISIONS.md)
@@ -1614,7 +1614,7 @@ Both agent and controller import `gundo/shared`. They use the same shared code, 
 
 <div align="center">
 
-[**Back to Top**](#gundo-architecture) &nbsp;·&nbsp;
+[**Back to Top**](#ARCHITECTURE.md) &nbsp;·&nbsp;
 [**README**](../README.md) &nbsp;
 
 </div>
