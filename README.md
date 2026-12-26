@@ -91,7 +91,7 @@ const githubRepository = "YOUR_ACCOUNT/gundo-mailboxes"
 
 `.env` is ignored by Git and is read only while building. The repository value uses `owner/repository` without a URL or `.git`.
 
-## Quick Start
+## Start
 
 ### 1. Configure and build
 
