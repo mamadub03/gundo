@@ -6,7 +6,6 @@ An overview of Gundo's architecture, component responsibilities,
 application lifecycle, and underlying engineering decisions.
 
 [**README**](../README.md) &nbsp;·&nbsp;
-[**Getting Started**](GETTING_STARTED.md) &nbsp;·&nbsp;
 [**Design Decisions**](DECISIONS.md)
 
 </div>
@@ -19,11 +18,7 @@ application lifecycle, and underlying engineering decisions.
 - [Data Model](#data-model)
 - [Runtime Behavior](#runtime-behavior)
 - [State Management](#state-management)
-- [Error Handling](#error-handling)
-- [Security Considerations](#security-considerations)
-- [Architectural Limitations](#architectural-limitations)
 - [Project Structure](#project-structure)
-- [Design Decisions](#design-decisions)
 
 ---
 
@@ -1565,182 +1560,61 @@ Finally, agent status and task status answer different questions:
 - **Success / Error:** What outcome did the agent report for this particular task?
 
 ---
-
-## Error Handling
-
-### What happens when something goes wrong?
-
-<!--
-Introduce how Gundo communicates errors to users.
-
-Explain the distinction between errors that affect
-an individual operation and errors that prevent
-the application from functioning.
--->
-
-### Failure Scenarios
-
-| Failure | Expected Behavior | User Impact |
-|---|---|---|
-| Invalid configuration | | |
-| Invalid credentials | | |
-| Malformed data | | |
-| Missing application state | | |
-| External API unavailable | | |
-| API rate limit exceeded | | |
-| Unexpected termination | | |
-
-### Error Reporting
-
-<!--
-- How are errors presented to the user?
-- What diagnostic information is available?
-- How is sensitive information handled in error messages?
-- What limitations currently exist in error reporting?
--->
-
----
-
-## Security Considerations
-
-### What are Gundo's trust boundaries?
-
-<!--
-Explain the security assumptions surrounding Gundo.
-
-Identify which parts of the application are controlled
-locally and which depend on external services.
--->
-
-<p align="center">
-  <img src="../assets/architecture/trust-boundaries.svg"
-       alt="Gundo Trust Boundaries"
-       width="900">
-</p>
-
-<p align="center">
-  <sub><i>Figure 5 — Trust Boundaries</i></sub>
-</p>
-
-### Credential Management
-
-<!--
-- What credentials does Gundo depend on?
-- How are credentials handled?
-- What exposure risks exist?
-- What are the limitations of the current approach?
-
-Never include actual credentials.
-
-Explicitly document any risks associated with
-embedding credentials in compiled executables.
--->
-
-### Data Confidentiality
-
-<!--
-- What information should be considered sensitive?
-- Who may have access to that information?
-- What information is retained by third-party services?
-- What privacy assumptions should users avoid making?
--->
-
-### Third-Party Dependencies
-
-<!--
-Discuss the implications of relying on external services.
-
-Consider availability, access control, data retention,
-and changes to third-party policies.
--->
-
-### Security Risks
-
-| Risk | Potential Impact | Existing Mitigation |
-|---|---|---|
-| Credential exposure | | |
-| Unauthorized access | | |
-| Sensitive data exposure | | |
-| State manipulation | | |
-| Dependency compromise | | |
-
-> [!WARNING]
-> Document unresolved security risks and assumptions
-> that users and contributors should understand.
-
----
-
-## Architectural Limitations
-
-### What are Gundo's current limitations?
-
-<!--
-Document verified architectural constraints.
-
-Explain the practical impact of each limitation
-without turning this section into a roadmap.
--->
-
-| Limitation | Description | Impact |
-|---|---|---|
-| External service dependency | | |
-| API restrictions | | |
-| Data freshness | | |
-| Platform compatibility | | |
-| Credential management | | |
-
-<!--
-Link relevant GitHub Issues where appropriate.
-
-Remove any limitations that do not apply to
-the current implementation.
--->
-
----
-
 ## Project Structure
 
 ### How is the codebase organized?
 
-<!--
-Help developers navigate the repository.
-
-Keep the directory tree limited to architecturally
-significant packages and files.
--->
+The repository separates the agent, terminal controller, and code they both use.
 
 ```text
 gundo/
-├── assets/
-│   └── architecture/
+├── main.go                  # Launcher for agent, controller, and credential setup
+├── agent/
+│   ├── main.go              # Agent entry point and credential initialization
+│   ├── startup.go           # Enrollment, session startup, and shutdown coordination
+│   ├── agent.go             # Task processing, polling, and heartbeats
+│   └── state.go             # Local identity and polling-progress storage
 ├── controller/
-├── docs/
+│   ├── main.go              # Controller entry point and credential initialization
+│   ├── controller.go        # Discovery, task submission, and result retrieval
+│   └── console.go           # Terminal menus and output formatting
 ├── shared/
-├── ...
-└── README.md
+│   ├── config.go            # Repository configuration and application version
+│   ├── models.go            # GitHub and Gundo message structures
+│   ├── messages.go          # Message creation, parsing, and result chunking
+│   ├── github.go            # GitHub API requests and comment pagination
+│   ├── comment_polling.go   # Timestamp filtering and comment checkpoints
+│   └── credentials.go       # Credential loading, validation, and setup
+├── assets/
+│   └── architecture/        # Architecture illustrations
+├── docs/
+│   ├── ARCHITECTURE.md      # System behavior and implementation details
+│   └── DECISIONS.md         # Architectural decisions and their reasoning
+├── go.mod                   # Go module and dependency declarations
+├── PLANS.md                 # Development priorities and verification notes
+└── README.md                # Project overview and getting started
 ```
 
 ### Package Responsibilities
 
-| Package | Responsibility |
+| Package or Directory | Responsibility |
 |---|---|
-| [`controller/`](../controller/) | |
-| [`shared/`](../shared/) | |
-| [`...`](../) | |
+| [`agent/`](../agent/) — `package main` | Builds the agent executable. Start here for task execution, heartbeats, startup, shutdown, and local state. |
+| [`controller/`](../controller/) — `package main` | Builds the terminal controller executable. Start here for agent discovery, operator interaction, task submission, and result display. |
+| [`shared/`](../shared/) — `package shared` | Importable code used by both executables, including message models, GitHub communication, credentials, and polling checkpoints. |
+| Root [`main.go`](../main.go) — `package main` | Launches the selected agent or controller program, or performs credential setup. |
+| [`docs/`](../docs/) | Explains the architecture and records development decisions. |
+| [`assets/architecture/`](../assets/architecture/) | Stores illustrations used in the documentation. |
 
-<!--
-Verify all package names against the repository.
+The root, agent, and controller directories each use `package main`, but they are separate programs because they are in separate directories.
 
-Avoid repeating the full Core Components section.
-This should serve as a quick navigation reference.
--->
+Both agent and controller import `gundo/shared`. They use the same shared code, while each running executable maintains its own variables and memory.
 
 ---
 
 <div align="center">
 
 [**Back to Top**](#gundo-architecture) &nbsp;·&nbsp;
-[**README**](../README.md) &nbsp;·&nbsp;
-[**Getting Started**](GETTING_STARTED.md)
+[**README**](../README.md) &nbsp;
 
 </div>
