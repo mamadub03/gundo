@@ -680,58 +680,209 @@ Overall, Gundo assumes GitHub timestamps and IDs are trustworthy transport metad
 
 ### What happens when Gundo starts?
 
-<!--
-Introduce the application lifecycle.
+Gundo’s lifecycle has three stages:
 
-Explain the distinction between initialization,
-normal operation, and termination.
+1. **Initialization:** prepare credentials and identify which program should run.
+2. **Normal operation:** discover agents, exchange tasks and results, and post heartbeats.
+3. **Termination:** stop the running program and attempt any applicable cleanup.
 
-Describe what successful initialization means from
-a user's perspective.
--->
+The root [`main.go`](../main.go) selects the program to launch:
+
+```go
+switch os.Args[1] {
+case "client", "agent":
+    runTarget("agent", os.Args[2:])
+case "controller":
+    runTarget("controller", os.Args[2:])
+```
+
+`runTarget()` looks for a built executable. When running from the repository, it can fall back to `go run` for the selected directory.
+
+The agent and controller then initialize their GitHub credential before entering normal operation. Their respective `main()` functions contain this sequence:
+
+```go
+if err := shared.InitializeGitHubToken(); err != nil {
+    fmt.Fprintf(os.Stderr, "Authentication setup failed: %v\n", err)
+    os.Exit(1)
+}
+Run()
+```
+
+From the user’s perspective:
+
+| Program | What successful startup looks like |
+|---|---|
+| Agent | Displays its client identity and mailbox, then begins task polling and heartbeat posting. |
+| Controller | Retrieves the agent list and displays the selection menu. |
+
+Loading a saved credential does not itself prove that the next GitHub request will succeed. Network access and repository permissions are checked when those requests occur.
 
 ### Enrollment and Identity
 
-<!--
-- What does enrollment mean within Gundo?
-- What is the purpose of an application identity?
-- What distinguishes an enrolled installation from a new one?
-- What identity assumptions exist?
-- What are the security implications of duplicate identities?
+Enrollment means creating a GitHub Issue that will serve as an agent’s mailbox.
 
-Keep persistence details in State Management.
--->
+On first startup, [`Run()` in agent/startup.go](../agent/startup.go) checks for existing local state:
+
+```go
+savedState, err := loadState()
+```
+
+If it loads successfully, the agent reuses the saved identity and mailbox.
+
+If the state file does not exist, the agent creates a new identity and mailbox:
+
+```go
+clientID := uuid.New().String()
+
+issue := shared.IssueRequest{
+    Title: "Gundo Client - " + clientID,
+    Body:  "Gundo client mailbox",
+}
+
+createdIssue, err := shared.CreateIssue(issue)
+```
+
+These are excerpts; the surrounding function handles errors and saves the new state.
+
+There is no separate registration request after Issue creation. Creating the mailbox establishes the installation’s enrollment.
+
+The identifiers serve different purposes:
+
+- **ClientID:** identifies the agent installation.
+- **IssueNumber:** identifies its GitHub mailbox.
+- **TaskID:** connects an individual task with its result.
+
+The agent checks `TargetClientID` before processing a task, so a mailbox number alone does not determine which installation should execute it.
+
+The identity is an identifier, not a secret or authentication credential. GitHub access is controlled separately through the token.
+
+Each independent installation should have its own identity and mailbox. Copying an existing state file onto another machine can cause both agents to accept tasks addressed to the same identity and post competing results.
+
+See **State Management** for storage and persistence details.
 
 ### Runtime Behavior
 
-<!--
-Describe what normal operation looks like.
+#### Agent runtime
 
-- What information is visible to the user?
-- What application status information is available?
-- What information may become outdated?
-- What assumptions should users avoid making?
--->
+After loading or creating its identity, the agent creates its running client object:
+
+```go
+client := NewClient(state.ClientID)
+```
+
+`NewClient()` holds information needed during that run, including the client identity, version, and start time.
+
+[`runAgentSession()`](../agent/startup.go) then starts two activities:
+
+- **Heartbeat posting:** reports that the agent is running.
+- **Task polling:** reads the mailbox and processes matching tasks.
+
+The heartbeat activity starts in a Go goroutine, allowing it to run alongside task polling:
+
+```go
+go func() {
+    defer hbWG.Done()
+    client.heartbeatLoopWith(
+        runCtx,
+        state.IssueNumber,
+        heartbeatInterval,
+        postHeartbeat,
+    )
+}()
+```
+
+A goroutine lets another function run concurrently within the same program.
+
+Task polling follows this path:
+
+```text
+Read new mailbox comments
+        ↓
+Find task messages addressed to this client
+        ↓
+Process each matching task
+        ↓
+Post the result, splitting large output when necessary
+        ↓
+Save polling progress
+        ↓
+Wait before checking again
+```
+
+The relevant functions are in [`agent/agent.go`](../agent/agent.go):
+
+| Function | Responsibility |
+|---|---|
+| `heartbeatLoopWith()` | Posts an initial heartbeat and subsequent periodic heartbeats. |
+| `pollTasksWith()` | Restores or establishes polling progress and runs the polling loop. |
+| `pollTasksOnce()` | Processes one retrieved batch and coordinates result posting and checkpoint saving. |
+| `handleTask()` | Handles the requested action and constructs its result. |
+
+The agent console reports events such as received tasks, posted results, heartbeat failures, and polling errors.
+
+#### Controller runtime
+
+[`Run()` in controller/controller.go](../controller/controller.go) discovers agents and displays the menu.
+
+When the operator selects an action, `runCommandMenuWith()` constructs the task:
+
+```go
+task := shared.CreateTaskMessage(action)
+task.TargetClientID = client.ClientID
+task.Command = command
+```
+
+It posts the task and uses the returned comment ID and timestamp as the starting position for result retrieval.
+
+`waitForResultWithPolling()` then looks for the matching `TaskID`. For chunked results, it waits until all expected pieces have arrived before displaying the assembled output.
+
+The controller displays the selected agent, task ID, result status, output, and elapsed time.
+
+Agent availability is based on the latest heartbeat retrieved during discovery. A menu left open does not continuously refresh that information.
+
+A posted task means GitHub accepted the task comment. It does not mean the agent has already retrieved or completed it.
 
 ### Shutdown and Termination
 
-<!--
-Explain the difference between:
-- Normal application shutdown.
-- Unexpected termination.
-- Loss of external service availability.
+Stopping the controller and stopping an agent have different effects.
 
-Describe the user-visible implications of each.
--->
+**Closing the controller does not stop the agents.** Agents continue polling their mailboxes. A task already posted to GitHub can still be retrieved and executed after the controller closes.
+
+#### Normal agent shutdown
+
+The agent listens for supported interruption and termination signals:
+
+```go
+sigCtx, stopSignals := signal.NotifyContext(
+    context.Background(),
+    os.Interrupt,
+    syscall.SIGTERM,
+)
+```
+
+When shutdown handling runs, `runAgentSession()` cancels the running context, waits for the heartbeat activity to finish, and attempts to post an offline heartbeat.
+
+Waiting for the heartbeat activity prevents an older online heartbeat from arriving after the offline notice.
+
+The offline POST has a four-second timeout. Delivery can fail if GitHub or the network is unavailable.
+
+The controller notices the offline message on its next discovery refresh.
 
 ### What happens after a restart?
 
-<!--
-Explain what information remains available to the
-application after restarting.
+The agent first attempts to load its existing state.
 
-Reference State Management for storage details.
--->
+When identity and mailbox information are available, it reuses them rather than creating another installation.
+
+Polling resumes from the saved checkpoint **if checkpoint fields were saved by that version**. A state file containing only `client_id` and `issue_number` cannot restore a previous polling position.
+
+The current code handles an older state file without an initialized checkpoint by establishing a baseline once and skipping the existing task history. Future saved checkpoints can then support resuming after restart.
+
+The controller rebuilds its agent list from GitHub. Its previous selection, discovery cache, and active result wait are not automatically restored.
+
+Tasks and results already posted remain in GitHub. Restarting the controller does not automatically resume waiting for the previous task.
+
+See **State Management** for the exact saved fields, file locations, and limitations around replay and result delivery.
 
 ---
 
