@@ -3,9 +3,7 @@
 <img src="./assets/gundo_logo.png" alt="Gundo Logo" width="600">
 
 
-### A Go Controller and Agent Using GitHub Issues
-
-An open-source C2 framework built in Go for authorized red teaming and adversary emulation, utilizing GitHub Issues to mask operator traffic as normal and communicate with remote agents.
+An open-source C2 framework built in Go for authorized red teaming and adversary emulation, utilizing GitHub Issues to mask operator traffic as normal network traffic
 
 <img src="https://img.shields.io/badge/Go-1A2838?style=for-the-badge&logo=go&logoColor=6CABDD" />
 <img src="https://img.shields.io/badge/GitHub_Issues-1A2838?style=for-the-badge&logo=github&logoColor=white" />
