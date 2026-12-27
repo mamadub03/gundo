@@ -247,34 +247,11 @@ GitHub acts as asynchronous transport rather than as a direct network link betwe
 
 #### Component Architecture
 
-```mermaid
-flowchart LR
-    subgraph Gundo["Gundo Executable"]
-        Controller["Controller role"]
-        Agent["Agent role"]
-    end
-
-    subgraph Shared["Shared Communication Packages"]
-        Credential["Build-time credential"]
-        Transport["GitHub REST operations"]
-        Checkpoint["Comment checkpoints"]
-        Messages["Gundo message encoding"]
-    end
-
-    subgraph GitHub["GitHub"]
-        Issues["Repository Issues"]
-        Comments["Issue comments"]
-    end
-
-    Controller --> Credential
-    Agent --> Credential
-    Controller --> Transport
-    Agent --> Transport
-    Transport --> Checkpoint
-    Transport --> Messages
-    Transport -->|"Bearer HTTPS"| Issues
-    Transport -->|"POST and GET"| Comments
-```
+<p align="center">
+  <img src="../assets/architecture/communicationlayer.png"
+       alt="Gundo Architecture Overview"
+       width="900">
+</p>
 
 #### Responsibilities
 
