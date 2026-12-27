@@ -350,90 +350,11 @@ Gundo separates:
 
 This separation keeps GitHub-specific fields out of local agent state and prevents communication changes from scattering across the controller and agent.
 
-```mermaid
-classDiagram
-    class GundoMessage {
-        +string Type
-        +string TaskID
-        +string TargetClientID
-        +string ClientID
-        +string Action
-        +string Input
-        +string Command
-        +string Output
-        +string Status
-        +int ChunkIndex
-        +int TotalChunks
-        +string OS
-        +string Version
-        +string StartedAt
-        +int64 UptimeSeconds
-        +string Timestamp
-    }
-
-    class ClientState {
-        +string ClientID
-        +int IssueNumber
-        +int64 LastCommentID
-        +time.Time LastCommentAt
-        +bool HasCheckpoint
-    }
-
-    class CommentCheckpoint {
-        +int64 LastSeenCommentID
-        +time.Time CreatedAt
-        +Since() time.Time
-        +Poll(issueNumber, list)
-        +Accept(comments)
-    }
-
-    class ManagedClient {
-        +string ClientID
-        +int IssueNumber
-        +time.Time LastSeen
-        +bool Online
-    }
-
-    class DiscoveryMailbox {
-        +string ClientID
-        +CommentCheckpoint Checkpoint
-        +time.Time LastSeen
-        +bool Offline
-    }
-
-    class IssueRequest {
-        +string Title
-        +string Body
-    }
-
-    class IssueResponse {
-        +int Number
-        +string Title
-        +string HTMLURL
-    }
-
-    class IssueComment {
-        +int64 ID
-        +string Body
-        +time.Time CreatedAt
-    }
-
-    class CommentRequest {
-        +string Body
-    }
-
-    class GitHubErrorResponse {
-        +string Message
-    }
-
-    GundoMessage "1" --> "1" IssueComment : encoded in Body
-    IssueComment "1" --> "1" IssueResponse : belongs to an Issue
-    IssueRequest --> IssueResponse : creates
-    ClientState "1" --> "1" CommentCheckpoint : converts into
-    CommentCheckpoint "1" --> "*" IssueComment : tracks
-    DiscoveryMailbox "1" --> "1" CommentCheckpoint : retains
-    DiscoveryMailbox "1" --> "1" ManagedClient : produces
-```
+<p align="center">
+  <img src="../assets/architecture/uml.svg"
+       alt="UML Diagram"
+       width="950">
+</p>
 
 ### Core Data Structures
 
