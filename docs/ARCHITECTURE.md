@@ -166,35 +166,11 @@ The controller does not execute tasks or maintain agent local state.
 
 #### Component Architecture
 
-```mermaid
-flowchart TB
-    subgraph Controller["Controller Role"]
-        Entry["main.go dispatch"]
-        Console["console.go<br/>Terminal interface"]
-        Discovery["controller.go<br/>Discovery"]
-        Tasks["Task and result logic"]
-        Checkpoint["Controller comment checkpoints"]
-    end
-
-    subgraph Shared["Shared Packages"]
-        Transport["GitHub transport"]
-        Messages["Gundo messages"]
-    end
-
-    Operator["Operator"]
-    GitHub["GitHub Issues API"]
-
-    Operator -->|"Selects agents and actions"| Entry
-    Entry --> Console
-    Console --> Tasks
-    Discovery --> Transport
-    Tasks --> Transport
-    Tasks --> Messages
-    Transport -->|"HTTPS"| GitHub
-    GitHub -->|"Heartbeats and results"| Transport
-    Discovery --> Checkpoint
-    Tasks --> Checkpoint
-```
+<p align="center">
+  <img src="../assets/architecture/controllerdiagram.svg"
+       alt="Gundo Architecture Overview"
+       width="900">
+</p>
 
 #### Responsibilities
 
