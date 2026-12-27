@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./assets/Gundo logo_transparent.png" alt="Gundo Logo" width="200">
+<img src="./assets/gundo_logo.png" alt="Gundo Logo" width="600">
 
 <div align="center">
 
