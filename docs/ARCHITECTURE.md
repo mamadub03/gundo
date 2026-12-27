@@ -167,7 +167,7 @@ The controller does not execute tasks or maintain agent local state.
 #### Component Architecture
 
 <p align="center">
-  <img src="../assets/architecture/controllerdiagram.svg"
+  <img src="../assets/architecture/c1d.svg"
        alt="Gundo Architecture Overview"
        width="900">
 </p>
