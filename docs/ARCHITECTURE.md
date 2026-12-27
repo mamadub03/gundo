@@ -276,37 +276,11 @@ The agent runs on the target machine. It maintains a persistent client identity 
 
 #### Component Architecture
 
-```mermaid
-flowchart TB
-    subgraph Agent["Agent Role"]
-        Entry["main.go dispatch"]
-        Startup["startup.go<br/>Enrollment and lifecycle"]
-        State["state.go<br/>Persistent state"]
-        Client["agent.go<br/>Client behavior"]
-        Heartbeat["Heartbeat loop"]
-        Poller["Task polling loop"]
-        Executor["Task executor"]
-    end
-
-    subgraph Local["Local Machine"]
-        StateFile["OS config/gundo/state.json"]
-        OS["Native shell and shutdown"]
-    end
-
-    GitHub["GitHub mailbox Issue"]
-
-    Entry --> Startup
-    Startup --> State
-    State --> StateFile
-    Startup --> Client
-    Startup --> Heartbeat
-    Startup --> Poller
-    Heartbeat -->|"Online every 2 minutes"| GitHub
-    Poller -->|"Task poll every 10 seconds"| GitHub
-    Poller --> Executor
-    Executor --> OS
-    Executor -->|"Result comments"| GitHub
-```
+<p align="center">
+  <img src="../assets/architecture/agentdiagram.svg"
+       alt="Gundo Architecture Overview"
+       width="900">
+</p>
 
 On first run, the agent generates a UUID, creates a dedicated GitHub Issue named `Gundo Client - <UUID>`, and saves its identity and mailbox Issue number to `state.json`.
 
