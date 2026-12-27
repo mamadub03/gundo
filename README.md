@@ -1,5 +1,9 @@
 <div align="center">
 
+<img src="./assets/Gundo logo_transparent.png" alt="Gundo Logo" width="200">
+
+<div align="center">
+
 # Gundo
 
 ### A Go Controller and Agent Using GitHub Issues
