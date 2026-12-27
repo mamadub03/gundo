@@ -2,9 +2,6 @@
 
 <img src="./assets/gundo_logo.png" alt="Gundo Logo" width="600">
 
-<div align="center">
-
-# Gundo
 
 ### A Go Controller and Agent Using GitHub Issues
 
