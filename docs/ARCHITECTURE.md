@@ -371,38 +371,12 @@ This separation keeps GitHub-specific fields out of local agent state and preven
 
 ### Message Types
 
-```mermaid
-classDiagram
-    class GundoTask {
-        +task
-        +task_id
-        +target_client_id
-        +action
-        +command
-    }
+<p align="center">
+  <img src="../assets/architecture/gostruct.svg"
+       alt="UML Diagram"
+       width="950">
+</p>
 
-    class GundoHeartbeat {
-        +heartbeat
-        +client_id
-        +status
-        +timestamp
-    }
-
-    class GundoResult {
-        +result
-        +task_id
-        +client_id
-        +output
-        +status
-        +chunk_index
-        +total_chunks
-        +timestamp
-    }
-
-    GundoTask <|-- GundoMessage
-    GundoHeartbeat <|-- GundoMessage
-    GundoResult <|-- GundoMessage
-```
 
 A `GundoMessage` is flexible because one type represents every kind of communication.
 
