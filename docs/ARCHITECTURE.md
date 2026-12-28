@@ -439,27 +439,12 @@ The file is written atomically and uses mode `0600` to limit local access.
 
 One of the main issue (no pun intended) we ran into was that GitHub limits Issue comment bodies to 65,536 characters. So after spending a whole semester studying the intricacies of TCP in NSSA-245, we figured we'd develop a chunking system similar to TCP segmentation to solve this issue. Stay in school kids! With chunking, Gundo limits marshaled result chunks to a smaller safe size and allows up to 25 chunks.
 
-```mermaid
-flowchart LR
-    Result["Large Gundo result"]
-    Split["SplitResultMessage"]
-    Chunk1["Chunk 1"]
-    Chunk2["Chunk 2"]
-    ChunkN["Chunk N"]
-    GitHub["GitHub Issue comments"]
-    Poll["Controller result polling"]
-    Join["JoinChunkOutputs"]
+<p align="center">
+  <img src="../assets/architecture/chunksystem.svg"
+       alt="UML Diagram"
+       width="1000">
+</p>
 
-    Result --> Split
-    Split --> Chunk1
-    Split --> Chunk2
-    Split --> ChunkN
-    Chunk1 --> GitHub
-    Chunk2 --> GitHub
-    ChunkN --> GitHub
-    GitHub --> Poll
-    Poll --> Join
-```
 
 Each chunk retains the same `TaskID` and `ClientID`. `ChunkIndex` identifies the chunk position, and `TotalChunks` tells the controller how many chunks it should expect.
 
