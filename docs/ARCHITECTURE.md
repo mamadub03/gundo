@@ -437,7 +437,7 @@ The file is written atomically and uses mode `0600` to limit local access.
 
 ### Result Chunking
 
-GitHub limits Issue comment bodies to 65,536 characters. Gundo limits marshaled result chunks to a smaller safe size and allows up to 25 chunks.
+One of the main issue (no pun intended) we ran into was that GitHub limits Issue comment bodies to 65,536 characters. So after spending a whole semester studying the intricacies of TCP in NSSA-245, we figured we'd develop a chunking system similar to TCP segmentation to solve this issue. Stay in school kids! With chunking, Gundo limits marshaled result chunks to a smaller safe size and allows up to 25 chunks.
 
 ```mermaid
 flowchart LR
