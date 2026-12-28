@@ -1,6 +1,6 @@
 <div align="center">
 
-# Gundo Architecture (WORK-IN-PROGRESS)
+# Gundo Architecture
 
 An overview of Gundo's architecture, component responsibilities,
 application lifecycle, and underlying engineering decisions intended to make the contribution experience seamless :)
@@ -16,7 +16,8 @@ application lifecycle, and underlying engineering decisions intended to make the
 - [Design Principles](#design-principles)
 - [Core Components](#core-components)
 - [Data Model](#data-model)
-- [Runtime Behavior](#runtime-behavior)
+- [Application Lifecycle](#application-lifecycle)
+- [Polling and API Considerations](#polling-and-api-considerations)
 - [State Management](#state-management)
 - [Project Structure](#project-structure)
 
