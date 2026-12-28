@@ -1396,7 +1396,7 @@ Both agent and controller import `gundo/shared`. They use the same shared code, 
 
 <div align="center">
 
-[**Back to Top**](#ARCHITECTURE.md) &nbsp;·&nbsp;
+[**Back to Top**](#top) &nbsp;·&nbsp;
 [**README**](../README.md) &nbsp;
 
 </div>
