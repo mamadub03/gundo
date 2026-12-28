@@ -5,7 +5,7 @@
 An overview of Gundo's architecture, component responsibilities,
 application lifecycle, and underlying engineering decisions intended to make the contribution experience seamless :)
 
-[**README**](../README.md) &nbsp;·&nbsp;
+[**README**](../README.md) &nbsp;
 
 </div>
 
