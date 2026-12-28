@@ -1322,7 +1322,7 @@ A heartbeat is the agent posting a message that effectively says:
 
 > “I was running when I sent this.”
 
-When discovery refreshes, the controller reads those messages and checks how recent they are. If the time from the last heartbeat message is > 6 minutes (3 heartbeat cycles), the agent will be marked offline. This can be tweaked in [controller/controller.go (line 50)](../controller/controller.go:50):
+When discovery refreshes, the controller reads those messages and checks how recent they are. If the time from the last heartbeat message is > 6 minutes (3 heartbeat cycles), the agent will be marked offline. This can be tweaked in [controller/controller.go (line 50)](controller/controller.go:50):
 
 | Displayed status | How to interpret it |
 |---|---|
