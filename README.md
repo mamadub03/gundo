@@ -16,21 +16,20 @@ An open-source C2 framework built in Go for authorized red teaming and adversary
 
 ## Overview
 
-Gundo is a command-and-control (C2) framework that uses GitHub Issues to mask red team telemetry in normal network traffic built with GoLang. It enables operators to manage remote agents, execute commands, and retrieve results using GitHub Issues as a communication channel.
+Gundo is a command-and-control (C2) framework originally built for RITSEC Red Team that uses GitHub Issues to mask red team telemetry in normal network traffic built with GoLang. It enables operators to manage remote agents, execute commands, and retrieve results using GitHub Issues as a communication channel.
 
-[MITRE ATT&CK's T1102 Web Service Technique](https://attack.mitre.org/techniques/T1102/) has a couple examples of this technique used in the wild by APTs. Highly recommend checking this out as it will provide better context as to how Gundo works.
+[MITRE ATT&CK's T1102 Web Service Technique](https://attack.mitre.org/techniques/T1102/) has a couple examples of this technique used in the wild by APTs that this tool was inspired off of. Highly recommend checking this out as it will provide better context as to how Gundo works.
+
+Traditional Command and Control (C2) frameworks often rely on agents communicating directly with dedicated command servers. To conceal the location of these servers, operators typically use redirectors, which act as intermediaries between the agent and the command server.
+
+However, setting up and managing redirector infrastructure can quickly become a hassle. Throw in the suspicion surrounding newly registered domains and unfamiliar IP addresses, and defenders have identifiable network activity to investigate or block.
+
+Gundo takes a different approach by using GitHub Issues as the intermediary through the GitHub API. This removes the need for operators to provision and maintain dedicated redirector infrastructure. From the compromised machine's perspective, the network connection is to GitHub, a legitimate cloud service that many organizations already use every day.
+
+This provides red team operators with an alternative communication channel for authorized engagements while retaining the core functionality of a traditional C2 framework, including issuing commands, managing agents, and retrieving execution results.
 
 > [!IMPORTANT]
 > This tool is a proof-of-concept designed and developed for security research and defensive analysis, demonstrating the feasibility of SaaS platforms like GitHub as a C2 channel. Gundo is intended exclusively for authorized red teaming, adversary emulation, educational environments, and controlled security assessments. As permitted under GitHub's Acceptable Use Policy regarding dual-use research content, the maintainers bear no responsibility for any damages or unauthorized use arising from this tool. Users are responsible for obtaining proper authorization before deployment and complying with applicable laws and third-party service policies.
-
-
-Traditional C2 frameworks often rely on agents communicating directly with dedicated command servers. Operators typically utilize redirectors to mask communications and the location from these command servers. 
-
-However, these redirectors come with the challenge of managing and setting up the infrastructure which can become a hassle. Throw in the glaringly obvious malice behind newly created redirector infrastructure and detection becomes rather trivial for defenders. These connections can expose C2 infrastructure and provide defenders with identifiable network activity to investigate or block.
-
-Gundo takes a different approach by routing C2 communication through GitHub Issues via the GitHub API. This approach lifts the responsibility of infrastructure managment from the operator to the API and compromised endpoints only see communication from their machine to GitHub; not from their machine to a malicious redirector or their machine to the operator server.
-
-This provides red team operators with an alternative communication channel for authorized engagements while maintaining the ability to issue commands, manage agents, and retrieve results like a traditional C2.
 
 ---
 
