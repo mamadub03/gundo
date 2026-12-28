@@ -692,7 +692,7 @@ See **State Management** for the exact saved fields, file locations, and limitat
 
 ### How a Task Moves Through Gundo
 
-A basic task/result exchange involves four HTTP requests:
+As touched upon earlier, the basic task/result exchange involves four HTTP requests:
 
 | Stage | Request | What happens |
 |---|---|---|
@@ -701,20 +701,6 @@ A basic task/result exchange involves four HTTP requests:
 | 3 | Agent POST | Posts the result after processing the task. |
 | 4 | Controller GET | Retrieves the result matching the task’s ID. |
 
-```mermaid
-flowchart TD
-    A["1. Controller posts task<br/>POST to GitHub mailbox"]
-    B["2. Agent checks mailbox<br/>GET recent comments"]
-    C["3. Agent processes task<br/>POST result to mailbox"]
-    D["4. Controller checks mailbox<br/>GET matching result"]
-
-    A --> B
-    B -->|"No matching task: wait 10 seconds"| B
-    B -->|"Matching task found"| C
-    C --> D
-    D -->|"Result incomplete or absent: wait 5 seconds"| D
-    D -->|"Display result; operator submits next task"| A
-```
 
 All four stages communicate through the agent’s dedicated GitHub Issue.
 
@@ -1135,11 +1121,7 @@ The state file also contains the mailbox number. Changing the configured reposit
 | 3 — Agent POST | Submit the result. |
 | 4 — Controller GET | Retrieve the result. |
 
-```text
-POST task → GET task → POST result → GET result
-                  1 complete task
-                    4 requests
-```
+1 complete task = 4 requests.
 
 Using this basic model:
 
@@ -1340,15 +1322,7 @@ A heartbeat is the agent posting a message that effectively says:
 
 > “I was running when I sent this.”
 
-When discovery refreshes, the controller reads those messages and checks how recent they are.
-
-```mermaid
-flowchart TD
-    A["Refresh the agent list"] --> B["Read heartbeat comments from GitHub"]
-    B --> C{"What did the controller find?"}
-    C -->|"Recent heartbeat, not marked offline"| D["Display Online"]
-    C -->|"Offline message, no recent heartbeat, or read failure"| E["Display Offline"]
-```
+When discovery refreshes, the controller reads those messages and checks how recent they are. If the time from the last heartbeat message is > 6 minutes (3 heartbeat cycles), the agent will be marked offline. This can be tweaked in [controller/controller.go (line 50)](/Users/mamadubah/gundo_dev/gundo/controller/controller.go:50):
 
 | Displayed status | How to interpret it |
 |---|---|
