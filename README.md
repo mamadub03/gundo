@@ -117,6 +117,58 @@ $token = (Get-Content .env | Where-Object { $_ -match '^GITHUB_TOKEN=' }).Substr
 go build -ldflags "-X gundo/shared.embeddedGitHubToken=$token" -o gundo.exe .
 ```
 
+### MCP server
+
+Build the MCP executable with the same build-time token:
+
+```sh
+./build-mcp.sh
+```
+
+`build-mcp.sh` requires Bash or another compatible Unix shell. On macOS or Linux, run it from the source directory containing `build-mcp.sh` and `go.mod`.
+
+On Windows PowerShell, read the token and build the MCP executable directly:
+
+```powershell
+$token = (Get-Content .env | Where-Object { $_ -match '^GITHUB_TOKEN=' }).Substring(13)
+go build -ldflags "-X gundo/shared.embeddedGitHubToken=$token" -o gundo-mcp.exe ./cmd/mcp
+```
+
+For another OS or CPU, pass the output name, `GOOS`, and `GOARCH`:
+
+```sh
+./build-mcp.sh gundo-mcp-macos-arm64 darwin arm64
+./build-mcp.sh gundo-mcp.exe windows amd64
+./build-mcp.sh gundo-mcp-linux-amd64 linux amd64
+```
+
+The MCP server exposes `list_agents` and `run_action`; it does not change the existing controller or agent modes.
+
+For local MCP setup instructions, use the client documentation below:
+
+| AI or development service | Local MCP connection guide |
+|:---|:---|
+| Claude Desktop | [Anthropic: Connect Claude to local MCP servers](https://modelcontextprotocol.io/docs/develop/connect-local-servers) |
+| Claude Code | [Anthropic: Add MCP servers to Claude Code](https://docs.anthropic.com/en/docs/claude-code/mcp) |
+| ChatGPT | [OpenAI: Model Context Protocol](https://platform.openai.com/docs/guides/tools-remote-mcp) |
+| VS Code / GitHub Copilot | [VS Code: Use MCP servers](https://code.visualstudio.com/docs/copilot/customization/mcp-servers) |
+| Cursor | [Cursor: Model Context Protocol](https://docs.cursor.com/context/mcp) |
+| DeepSeek-compatible clients | [DeepSeek API documentation](https://api-docs.deepseek.com/) |
+
+Local stdio support depends on the client. DeepSeek itself does not require MCP support in Gundo, so use a DeepSeek-compatible MCP client or proxy when one is available.
+
+<p align="center">
+  <img src="./assets/architecture/MCPClaudeScreen.png"
+       alt="Claude Desktop using Gundo MCP"
+       width="850">
+</p>
+
+<p align="center">
+  <sub><i>Gundo MCP running in Claude Desktop</i></sub>
+</p>
+
+See [MCP.md](docs/MCP.md) for the Gundo MCP architecture and tool behavior.
+
 ### 2. Start the controller
 
 macOS or Linux, using the launcher name created by the menu:
@@ -266,5 +318,6 @@ For more information regarding the different areas of the framework, feel free t
 | Guide | Description |
 |:---|:---|
 | [Architecture](docs/ARCHITECTURE.md) | Controller/agent flow, message identity, polling, and credentials. |
+| [MCP](docs/MCP.md) | Live agent tools, MCP architecture, and AI client connections. |
 | [Decisions](docs/DECISIONS.md) | Established implementation choices and their rationale for coding agents. |
 | [Agent instructions](AGENTS.md) | Repository conventions for coding agents. |

@@ -204,9 +204,23 @@ The operator can currently:
 <summary><b>View Controller Interface</b></summary>
 
 <p align="center">
-  <img src="../assets/architecture/controller.png"
-       alt="Controller Interface"
+  <img src="../assets/architecture/GundoTerminalScreen.png"
+       alt="Gundo controller agent selection screen"
        width="850">
+</p>
+
+<p align="center">
+  <sub><i>Figure 2 — Gundo Controller Agent Selection</i></sub>
+</p>
+
+<p align="center">
+  <img src="../assets/architecture/GundoTerminalResult.png"
+       alt="Gundo controller custom command result"
+       width="850">
+</p>
+
+<p align="center">
+  <sub><i>Figure 3 — Gundo Controller Task Result</i></sub>
 </p>
 
 </details>
@@ -303,9 +317,23 @@ Later runs load that state and resume from the saved comment checkpoint instead 
 <summary><b>View Agent Screenshot</b></summary>
 
 <p align="center">
-  <img src="../assets/architecture/agent.png"
-       alt="Agent Screenshot"
+  <img src="../assets/architecture/AgentStartupView.png"
+       alt="Gundo agent startup"
        width="850">
+</p>
+
+<p align="center">
+  <sub><i>Figure 4 — Gundo Agent Startup</i></sub>
+</p>
+
+<p align="center">
+  <img src="../assets/architecture/GundoAgentScreen.png"
+       alt="Gundo controller discovery with online and offline agents"
+       width="850">
+</p>
+
+<p align="center">
+  <sub><i>Figure 5 — Gundo Agent Discovery</i></sub>
 </p>
 
 </details>
@@ -621,6 +649,16 @@ The relevant functions are in [`agent/agent.go`](../agent/agent.go):
 | `handleTask()` | Handles the requested action and constructs its result. |
 
 The agent console reports events such as received tasks, posted results, heartbeat failures, and polling errors.
+
+<p align="center">
+  <img src="../assets/architecture/MCPTaskScreen.png"
+       alt="Gundo agent runtime processing MCP tasks"
+       width="850">
+</p>
+
+<p align="center">
+  <sub><i>Figure 6 — Gundo Agent MCP Task Execution</i></sub>
+</p>
 
 #### Controller runtime
 

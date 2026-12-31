@@ -280,6 +280,33 @@ func runCommandMenuWith(
 	}
 }
 
+// DiscoverAgents exposes existing mailbox discovery to non-console frontends.
+func DiscoverAgents() ([]ManagedClient, error) {
+	return discoverClients(make(map[int]discoveryMailbox))
+}
+
+// RunAction submits an action to an agent and waits for the correlated result.
+func RunAction(client ManagedClient, action, command string) (shared.GundoMessage, string, error) {
+	task := shared.CreateTaskMessage(action)
+	task.TargetClientID = client.ClientID
+	task.Command = command
+
+	createdTask, err := shared.CreateCommentWithMetadata(client.IssueNumber, task)
+	if err != nil {
+		return shared.GundoMessage{}, task.TaskID, err
+	}
+
+	result, err := waitForResult(
+		client.IssueNumber,
+		task.TaskID,
+		shared.CommentCheckpoint{LastSeenCommentID: createdTask.ID, CreatedAt: createdTask.CreatedAt},
+	)
+	if err != nil {
+		return shared.GundoMessage{}, task.TaskID, err
+	}
+	return result, task.TaskID, nil
+}
+
 func Run() {
 	console := newOperatorConsole()
 	mailboxes := make(map[int]discoveryMailbox)
