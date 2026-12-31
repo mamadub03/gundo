@@ -160,7 +160,7 @@ Local stdio support depends on the client. DeepSeek itself does not require MCP 
 <p align="center">
   <img src="./assets/architecture/MCPClaudeScreen.png"
        alt="Claude Desktop using Gundo MCP"
-       width="850">
+      width="600">
 </p>
 
 <p align="center">
