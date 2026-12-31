@@ -66,7 +66,7 @@ A failed or rejected operation is returned with a visible MCP error. Shutdown re
 <p align="center">
   <img src="../assets/architecture/MCPClaudeScreen.png"
        alt="Claude Desktop using Gundo MCP run_action"
-       width="900">
+      width="650">
 </p>
 
 <p align="center">
@@ -76,7 +76,7 @@ A failed or rejected operation is returned with a visible MCP error. Shutdown re
 <p align="center">
   <img src="../assets/architecture/MCPTaskScreen.png"
        alt="Gundo agent receiving and executing an MCP task"
-       width="900">
+      width="650">
 </p>
 
 <p align="center">

@@ -206,7 +206,7 @@ The operator can currently:
 <p align="center">
   <img src="../assets/architecture/GundoTerminalScreen.png"
        alt="Gundo controller agent selection screen"
-       width="850">
+      width="650">
 </p>
 
 <p align="center">
@@ -216,7 +216,7 @@ The operator can currently:
 <p align="center">
   <img src="../assets/architecture/GundoTerminalResult.png"
        alt="Gundo controller custom command result"
-       width="850">
+      width="650">
 </p>
 
 <p align="center">
@@ -319,7 +319,7 @@ Later runs load that state and resume from the saved comment checkpoint instead 
 <p align="center">
   <img src="../assets/architecture/AgentStartupView.png"
        alt="Gundo agent startup"
-       width="850">
+      width="650">
 </p>
 
 <p align="center">
@@ -329,7 +329,7 @@ Later runs load that state and resume from the saved comment checkpoint instead 
 <p align="center">
   <img src="../assets/architecture/GundoAgentScreen.png"
        alt="Gundo controller discovery with online and offline agents"
-       width="850">
+      width="650">
 </p>
 
 <p align="center">
@@ -653,7 +653,7 @@ The agent console reports events such as received tasks, posted results, heartbe
 <p align="center">
   <img src="../assets/architecture/MCPTaskScreen.png"
        alt="Gundo agent runtime processing MCP tasks"
-       width="850">
+      width="650">
 </p>
 
 <p align="center">
