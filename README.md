@@ -207,6 +207,8 @@ Windows:
 
 On first launch, the agent creates its GitHub Issue mailbox and local identity file.
 
+NOTE: If the agent is running on a separate build from the controller, you can build another binary. As long as both binaries are built with the same token the build type of either binary does not matter. 
+
 ### 4. Verify
 
 1. Refresh agents in the controller.
