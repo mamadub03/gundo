@@ -35,13 +35,13 @@ This provides red team operators with an alternative communication channel for a
 
 ## Features
 
-- **Remote Task Execution** — Issue commands to remote agents and retrieve execution results.
-- **Agent Management** — Manage remote agents and monitor their activity through the interactive CLI operator interface.
-- **SaaS-Based Communication** — Exchange tasks and results through GitHub Issues instead of direct agent-to-controller connections.
-- **Asynchronous Operations** — Agents periodically check for new tasks and return results instead of maintaining persistent connections.
-- **GitHub Transport** — One Issue per agent, with paginated and incremental comment retrieval to allow completeness.
-- **Operator Interface** — Manage agents, submit tasks, and review execution results from a centralized interface.
-- **State Management** - State files are generated on enrollment to allow agents to continue in same repository when the agent process is killed.
+- **Remote Task Execution:** Issue commands to remote agents and retrieve execution results.
+- **Agent Management:** Manage remote agents and monitor their activity through the interactive CLI operator interface.
+- **SaaS-Based Communication:** Exchange tasks and results through GitHub Issues instead of direct agent-to-controller connections.
+- **Asynchronous Operations:** Agents periodically check for new tasks and return results instead of maintaining persistent connections.
+- **GitHub Transport:** One Issue per agent, with paginated and incremental comment retrieval to allow completeness.
+- **Operator Interface:** Manage agents, submit tasks, and review execution results from a centralized interface.
+- **State Management:** State files are generated on enrollment to allow agents to continue in same repository when the agent process is killed.
 
 
 ## Setup
@@ -298,7 +298,7 @@ For a deeper explanation of agent identity, credential management, and state per
 | No agent appears | Same configured repository and embedded token on both binaries, agent running, Issue open, successful heartbeat, then refresh the controller. |
 | No task result arrives | Confirm the agent is still running and inspect its errors. Waiting currently has no timeout; Ctrl+C stops the controller, but does not retract a posted task. |
 
-Startup skips existing task comments, so tasks sent while an agent is offline can be skipped on restart. Failed result posts are not durably retried, and automatic recovery for deleted mailboxes is not implemented. Discovery currently reads up to 100 open Issues. Use a small controlled test environment while these reliability items are developed.
+Startup skips existing task comments, so tasks sent while an agent is offline can be skipped on restart. Failed result posts are not durably retried, and automatic recovery for deleted mailboxes is not implemented. If an issue thread is deleted the best course of action is to remove the state.json file and re-run the agent. Discovery currently reads up to 100 open Issues. Use a small controlled test environment while these reliability items are developed.
 
 ### Development checks
 
